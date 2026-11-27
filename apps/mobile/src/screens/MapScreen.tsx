@@ -35,6 +35,7 @@ import { RETOS_CAMBIADOS_EVENT } from './RetosScreen';
 import { CHECK_TAUNTS_EVENT, RUN_TABS_EVENT } from '../services/notifications';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { prepararSonidosLogo, sonarLogo } from '../services/sonidoLogo';
 import FranjaLadrones from '../components/FranjaLadrones';
 import ElegirLadrones, { Ladron } from '../components/ElegirLadrones';
 import { colors, spacing, radius } from '../theme';
@@ -896,6 +897,9 @@ function BreakdownRow({ label, value, hint, highlight, malo }:
 }
 
 export default function MapScreen({ user, onNavigateToShop }: Props) {
+  // Los sonidos de los logos, cargados de antemano: el primero que pilles no
+  // debe llegar tarde.
+  useEffect(() => { prepararSonidosLogo(); }, []);
   const [isRunning, setIsRunning] = useState(false);
   const [runTime, setRunTime] = useState(0);
   // `distance` es la distancia OFICIAL, ahora medida por velocidad GPS (Doppler):
@@ -2376,8 +2380,12 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
           : (Math.abs(o.x - celda.x) <= RADIO_LOGO && Math.abs(o.y - celda.y) <= RADIO_LOGO));
         if (pillado) {
           objetosRef.current = objetosRef.current.filter(o => o.id !== pillado.id);
-          // La vibración sí, también con el móvil en el bolsillo: no pinta nada.
-          Vibration.vibrate([0, 120, 80, 120]);
+          // Los logos de campaña suenan (uno para los simples y otro para los
+          // dobles); si el sonido no puede, y en lo de Halloween, vibra como
+          // siempre. También con el móvil en el bolsillo: no pinta nada.
+          if (DE_HALLOWEEN.includes(pillado.tipo) || !sonarLogo(pillado.tipo)) {
+            Vibration.vibrate([0, 120, 80, 120]);
+          }
           if (pintar) {
             setObjetos(objetosRef.current);
             setObjetoCogido(pillado);
