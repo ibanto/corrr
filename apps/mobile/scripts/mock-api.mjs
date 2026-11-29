@@ -86,6 +86,17 @@ const haceDias = d => new Date(Date.now() - d * 86400000).toISOString();
 const CELL_LAT = 10 / 111000, CELL_LNG = 10 / (111000 * Math.cos(40 * Math.PI / 180));
 const CY = Math.floor(43.263 / CELL_LAT), CX = Math.floor(-2.935 / CELL_LNG);
 
+// LEJOS=1 (con MODO=campana): ver 'GET /objetos/viewport'.
+const LEJOS = process.env.LEJOS === '1';
+const enLaCaja = (url, objetos) => {
+  if (!LEJOS) return objetos;
+  const q = new URL(url, 'http://x').searchParams;
+  const n = Number(q.get('north')), s = Number(q.get('south')), e = Number(q.get('east')), w = Number(q.get('west'));
+  const dentro = objetos.filter(o => o.y * CELL_LAT >= s && o.y * CELL_LAT <= n && o.x * CELL_LNG >= w && o.x * CELL_LNG <= e);
+  console.log(`  · logos pedidos: caja ${s.toFixed(4)}..${n.toFixed(4)} / ${w.toFixed(4)}..${e.toFixed(4)} → ${dentro.length}${dentro.some(o => o.id === 999) ? ' (con el lejano)' : ''}`);
+  return dentro;
+};
+
 const tiras = [];
 for (let dy = 0; dy < 60; dy++) tiras.push(0, CY + dy, CX, CX + 70);
 for (let dy = 0; dy < 40; dy++) tiras.push(1, CY + 70 + dy, CX + 20, CX + 90);
@@ -150,12 +161,18 @@ const RUTAS = {
     tiras, owners: { [YO]: { avatar: null }, [RIVAL]: { avatar: null } } }),
   // Muchas y repartidas por un barrio entero: pocas y separadas nunca llegan a
   // taparse, así que no sirven para probar que se agrupan al alejar el mapa.
-  'GET /objetos/viewport': () => vacio ? { objetos: [] } : campana ? ({
-    // Solo los logos de los retos a los que me he apuntado.
-    objetos: RETOS.filter(r => apuntado.has(r.tipo)).flatMap((r, n) => Array.from({ length: 20 }, (_, i) => ({
-      id: 300 + n * 100 + i, x: CX - 60 + ((i * 37) % 130) + n * 7, y: CY - 50 + ((i * 53) % 120) + n * 5,
-      puntos: 200, tipo: r.tipo,
-    }))),
+  'GET /objetos/viewport': (_clave, url) => vacio ? { objetos: [] } : campana ? ({
+    // Solo los logos de los retos a los que me he apuntado. Con LEJOS=1, uno más
+    // a ~1 km al este (fuera de la caja que pide el mapa antes de INICIAR) y la
+    // respuesta recortada a la caja pedida, como el servidor de verdad: para
+    // ver que la app vuelve a pedir los logos durante la carrera (1.11.21).
+    objetos: enLaCaja(url, RETOS.filter(r => apuntado.has(r.tipo)).flatMap((r, n) => [
+      ...Array.from({ length: 20 }, (_, i) => ({
+        id: 300 + n * 100 + i, x: CX - 60 + ((i * 37) % 130) + n * 7, y: CY - 50 + ((i * 53) % 120) + n * 5,
+        puntos: 200, tipo: r.tipo,
+      })),
+      ...(LEJOS && n === 0 ? [{ id: 999, x: CX + 110, y: CY + 20, puntos: 200, tipo: r.tipo }] : []),
+    ])),
     tipos: Object.fromEntries(RETOS.map(r => [r.tipo, { imagen: r.imagen, cartel: r.cartel, nombre: r.nombre }])),
   }) : ({ objetos: [
     ...Array.from({ length: 46 }, (_, i) => ({

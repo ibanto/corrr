@@ -93,6 +93,45 @@ simulador sin firma hace falta parchear `SecureStore` en `handleAuthenticated` (
 prueba, deshacer.
 **27-nov — ANDROID 1.11.20 (vc99) ENVIADA A REVISIÓN DE GOOGLE** (OK de Iban, «pon notas y envía»): Resumen de publicación → «Cambios en revisión», producción; Google hace antes unas comprobaciones rápidas (hasta ~14 min) y la manda a revisión sola. Notas es-ES con la línea del sonido. Falta: que Apple y Google aprueben; publicar la de Apple (manual) y anunciar cada tienda (`/app/version`) solo con el OK de Iban y cuando cada ficha muestre 1.11.20 (`LATEST_APP_VERSION` 1.11.20 / `LATEST_APP_VC` 99; `LATEST_IOS_VERSION` 1.11.20 / `LATEST_IOS_BUILD` 45).
 
+**29-nov — CAMPAÑA DE PRUEBA `prueba-sonido` (solo Ibanto, modo prueba, Barcelona)**: 500 logos de 10 puntos por toda la ciudad (50 dobles de 20, con aro dorado y «x2»), vida 3 días (hasta el 2-dic). Para ver los logos hay que pulsar «Me apunto» en Retos. El sonido solo suena con la 1.11.20 (build 45 de TestFlight); con la 1.11.19 se ve el icono pero vibra. Al acabar la prueba: «Eliminar campaña» desde el panel (o `DELETE /admin/campana?tipo=prueba-sonido`).
+
+**29-nov, tarde — 1.11.20 PUBLICADA EN LAS DOS TIENDAS, con el OK de Iban («dale con la 20, publica»)**, por Claude con su Chrome: App Store Connect → «Publicar esta versión» (España) → «1.11.20 Listo para distribución»; Play Console → «Publicar 1 cambio» → «Última publicación el 29 de noviembre de 2026». **Falta ANUNCIARLA** cuando cada ficha enseñe la 1.11.20 (Android `LATEST_APP_VERSION` 1.11.20 / `LATEST_APP_VC` 99; iPhone `LATEST_IOS_VERSION` 1.11.20 / `LATEST_IOS_BUILD` 45; push con su OK). Lo de debajo es como estaba justo antes:
+**29-nov, tarde — 1.11.20 APROBADA EN LAS DOS TIENDAS, SIN PUBLICAR** (visto con el Chrome de Iban, comprobado que era el de este Mac con una página local en 127.0.0.1): App Store Connect → «1.11.20 Pendiente de publicación por el desarrollador», botón «Publicar esta versión» sin pulsar; Play Console → «Cambios listos para publicarse» · Producción · 1.11.20 · «Publicar 1 cambio» sin pulsar. **En Android la producción sigue siendo la 1.11.17 (vc95)**: «Última publicación el 13 de noviembre»; la 1.11.19 nunca llegó a producción. En iPhone está publicada la 1.11.19. `/app/version` sigue anunciando la 1.11.17 en las dos. Publicar y anunciar, solo con el OK de Iban.
+
+**29-nov, ~15:40 — 1.11.21 ENVIADA A REVISIÓN EN LAS DOS TIENDAS** (Iban la probó en su iPhone con el build 46 de
+TestFlight: «se escucha perfecto, ya podemos lanzar»). **Android**: Iban arrastró el AAB vc100 a la página que le dejé
+preparada (nombre «1.11.21» y notas es-ES de `store/notas-1.11.21.md`) y la envió él: Resumen de publicación → «Cambios
+en revisión» · Producción · 1.11.21 · «Iniciar lanzamiento completo», con las comprobaciones rápidas en marcha. La
+publicación gestionada está activada: al aprobarla se queda en «Cambios listos para publicarse» hasta pulsar «Publicar».
+**iPhone**: versión 1.11.21 creada en App Store Connect, build 46, novedades de las notas (se borró el texto heredado de
+la 1.11.20), notas de revisión con el modo de fondo «audio», **publicación manual**, cuenta de revisión comprobada
+(`puedeEntrar: true`) → «1 artículo enviado», «1.11.21 Pendiente de revisión». **Falta**: que aprueben; publicar cada
+una y anunciarlas (Android `LATEST_APP_VERSION` 1.11.21 / `LATEST_APP_VC` 100; iPhone `LATEST_IOS_VERSION` 1.11.21 /
+`LATEST_IOS_BUILD` 46), las dos cosas solo con el OK de Iban. La 1.11.20 sigue sin anunciar: se puede saltar y anunciar
+directamente la 1.11.21.
+
+**29-nov, tarde — 1.11.21 (Android vc100, iPhone build 46) MONTADA** («dale con la 21»; enviada a revisión, ver encima). Lleva
+los dos arreglos de debajo (recargar logos en carrera cada 400 m con `pedirObjetosEnCarrera`, y `logo-simple.mp3` a
+−15,6 LUFS) y vibra si el sonido no está cargado. AAB en `apps/mobile/builds/corrr-v1.11.21-vc100.aab` (comprobado por
+dentro: servidor de producción, mp3 nuevo, vc100, firma CORRR, sin depuración, solo el servicio de `location`); iPhone
+archivado como `CORRR-1.11.21-build46` y subido a TestFlight por terminal. Notas y textos de tienda en
+`store/notas-1.11.21.md`. **Probado en el emulador** (Pixel_7, Android 17) contra `scripts/mock-api.mjs` con
+`MODO=campana LEJOS=1` (un logo a 1 km, fuera de la primera caja): pide otra vez a los ~400 y ~800 m, el lejano sale con
+cartel, y tres logos seguidos suenan los tres. **Esa prueba destapó un fallo mío de la propia 1.11.21, arreglado antes
+de montar:** `player.isLoaded` en Android solo es true en «ready» y pasa a false al terminar el primer sonido, así que
+solo sonaba el primer logo de cada sesión; ahora se mira `currentStatus.isLoaded`. **Para probar el GPS en el emulador
+hay que mandar velocidad** (`adb emu geo fix lng lat 10 9 <nudos>`): sin ella el anti-deriva lo toma por quieto (ni km ni
+casillas). **Abierto: Android 17 silenció una vez el sonido** (`AudioHardening … level: partial` en
+`adb shell dumpsys audio`) con la app a la vista y el servicio de ubicación en marcha; repetido en limpio no pasó. En el
+emulador quedó `cmd audio set-enable-hardening enable`. Detalle en las notas. **Falta: la prueba en la calle de Iban**
+(con `prueba-sonido`, hasta el 2-dic: salir de casa y correr más de 1 km), y luego enviar a revisión con su OK.
+
+**29-nov, tarde — «LOS SONIDOS NO SUENAN AL PASAR POR UN LOGO» (Iban). Dos causas medidas en el código y en los archivos; las dos piden versión nueva (1.11.21), HECHA (ver encima):**
+1. **Durante la carrera la app no vuelve a pedir los logos**: `loadCellsSiNueva` va dentro de `if (!isRunning)` en `onRegionChangeComplete`, así que el aviso en vivo (sonido, vibración y cartel) solo mira los logos de la caja cargada ANTES de pulsar INICIAR (`cajaDeVista`: ±0,01°, unos 2,2 × 1,7 km alrededor del centro del mapa). Los de más allá los da el servidor al guardar, en silencio. Arreglo propuesto: volver a pedir solo los objetos (no el territorio) alrededor del corredor cuando se aleje ~500 m de donde se pidieron, también con la pantalla apagada (en una referencia, sin tocar el estado de React).
+2. **`logo-simple.mp3` está muy flojo**: media −33,3 dB y pico −10,5 dB, con 0,8 s de sonido y el resto silencio (el doble: −17,9 dB y −1,5 dB). Con tráfico no se oye. Arreglo: subirlo hasta pico ~−1 dB.
+Además: el aviso en vivo solo se mira cuando la carrera cuenta casillas nuevas (`out.cellsChanged`), así que quieto (anti-deriva) no salta; y si `play()` falla sin lanzar error, `sonarLogo` devuelve true y tampoco vibra.
+**Logos de prueba en casa de Iban**: 2 logos FIJOS en `prueba-sonido` (simples; los fijos nunca son dobles), a una casilla el uno del otro. Las coordenadas están en la campaña, **no aquí: el repo es público**. Se pusieron con `POST /admin/campana` mandando la ficha entera (el guardado la rehace con lo que recibe) y quedaron 502 libres. Cómo probar: abrir el mapa en casa (que cargue los logos), pulsar INICIAR cerca de una ventana; con la primera lectura buena del GPS salta el logo (las primeras lecturas siempre cuentan casilla). Si la carrera se guarda, el fijo vuelve a los 5 min; si se descarta, sigue ahí.
+
 **27-nov — iPHONE 1.11.20 (build 45) ENVIADA A REVISIÓN DE APPLE** (OK de Iban): «1 artículo enviado», hasta 48 h; publicación manual; cuenta de revisión comprobada (`puedeEntrar: true`); en las notas para la revisión se añadió la explicación del modo de fondo «audio». La 1.11.19 ya estaba «Listo para distribución» (no hubo que retirar nada). Falta: Android vc99 (lo arrastra Iban; el borrador de Play ya tiene nombre 1.11.20 y notas) y publicar/anunciar con su OK.
 
 **27-nov — ANDROID 1.11.20: el AAB vc98 NO sirve, usar `builds/corrr-v1.11.20-vc99.aab`.** expo-audio mete en el manifiesto `FOREGROUND_SERVICE_MEDIA_PLAYBACK` y dos servicios de primer plano (reproducción y micrófono) y Play Console da un ERROR («debes indicarnos si usa algún permiso de servicio en primer plano») que obliga a una declaración. Se quitaron con `tools:node="remove"` en `android/app/src/main/AndroidManifest.xml` (la carpeta `android/` no va en git: si se regenera con prebuild, repetirlo). Comprobado en el manifiesto fusionado: solo queda el de `location`. El vc98 quedó subido a Play como artefacto (no reutilizar ese código). iPhone build 45 no afectada.

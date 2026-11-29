@@ -242,6 +242,13 @@ interface CarreraViva {
 }
 let carreraViva: CarreraViva | null = null;
 
+/** Los logos (y calabazas) que esta carrera ya ha pillado EN VIVO. El servidor
+ *  no los da por cogidos hasta guardar la carrera, así que al volver a pedir
+ *  los logos durante la carrera (pedirObjetosEnCarrera) regresarían y sonarían
+ *  otra vez. A nivel de módulo, como la carrera viva: sobrevive a que Android
+ *  rehaga la pantalla. Se vacía al empezar y al parar. */
+const pilladosEnCarrera = new Set<number>();
+
 /** Un punto de fondo mientras NO hay pantalla montada. Hace con la carrera
  *  viva lo mismo que handleReading con la pantalla (registro, trazo y salida
  *  de la auto-pausa), sin nada de lo que se pinta. El registro es el mismo
@@ -498,6 +505,18 @@ const MAX_DELTA_FOR_CELLS = 0.05;
  *  cogen pisando su cuadrado, como siempre. */
 const RADIO_LOGO = 2;
 const DE_HALLOWEEN = ['calabaza', 'fantasma', 'zombi'];
+
+/** Durante la carrera, los logos se vuelven a pedir al alejarse esto de donde
+ *  se pidieron (ver pedirObjetosEnCarrera), y como mucho un intento cada tanto. */
+const OBJETOS_RECARGA_M = 400;
+const OBJETOS_RECARGA_MIN_MS = 15_000;
+
+/** Metros entre dos puntos cercanos (aproximación plana: sobra para 400 m). */
+const metrosAprox = (a: Coord, b: Coord) => {
+  const dLat = (b.latitude - a.latitude) * 111_320;
+  const dLng = (b.longitude - a.longitude) * 111_320 * Math.cos(a.latitude * Math.PI / 180);
+  return Math.hypot(dLat, dLng);
+};
 
 const TERRITORIO_VACIO: MapTerritory = { duenos: [], tiras: [] };
 
@@ -991,6 +1010,10 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
    *  cogido" se comprueba dentro del manejador del GPS, que no ve el estado. */
   const [objetos, setObjetos] = useState<ObjetoMapa[]>([]);
   const objetosRef = useRef<ObjetoMapa[]>([]);
+  /** Dónde se pidieron los logos por última vez DURANTE la carrera, y cuándo
+   *  se intentó (ver pedirObjetosEnCarrera). Null = aún no en esta carrera. */
+  const objetosCarreraRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const objetosIntentoRef = useRef(0);
   // Las chinchetas de las calabazas necesitan un rato "en directo" al nacer.
   //
   // react-native-maps, con tracksViewChanges={false}, dibuja la chincheta UNA
@@ -1645,6 +1668,35 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     loadCells(lat, lng);
   };
 
+  /** Los logos alrededor del corredor, DURANTE la carrera (29-nov-2026, Iban:
+   *  «los sonidos no suenan al pasar por un logo»). Durante la carrera el mapa
+   *  no se recarga (onRegionChangeComplete), así que el aviso en vivo —sonido,
+   *  vibración y cartel— solo conocía los logos de la caja pedida ANTES de
+   *  pulsar INICIAR (±0,01°, unos 2,2 × 1,7 km alrededor del centro del mapa;
+   *  y ninguno si el mapa estaba alejado). Los de más allá los daba el servidor
+   *  al guardar, en silencio. Ahora se piden con el primer punto de la carrera
+   *  y otra vez cada vez que el corredor se aleja OBJETOS_RECARGA_M de donde
+   *  se pidieron: con la caja de ±0,01° siempre quedan 400 m de margen por
+   *  delante. Solo los objetos, no el territorio. Con la pantalla apagada
+   *  también: va todo en referencias, y se pinta solo si hay pantalla. */
+  const pedirObjetosEnCarrera = (coord: Coord) => {
+    const ultimo = objetosCarreraRef.current;
+    const ahora = Date.now();
+    if (ahora - objetosIntentoRef.current < OBJETOS_RECARGA_MIN_MS) return;
+    if (ultimo && metrosAprox(ultimo, coord) < OBJETOS_RECARGA_M) return;
+    objetosIntentoRef.current = ahora;
+    const caja = cajaDeVista(coord.latitude, coord.longitude, 0, 0);
+    api.getObjetos(caja.north, caja.south, caja.east, caja.west).then(objs => {
+      // null es «no he podido preguntar»: se queda la lista que había.
+      if (!objs || !isRunningRef.current) return;
+      objetosCarreraRef.current = { latitude: coord.latitude, longitude: coord.longitude };
+      objetosRef.current = objs.objetos.filter(o => !pilladosEnCarrera.has(o.id));
+      prepararTipos(objs.tipos)
+        .then(() => { if (appALaVista() && isRunningRef.current) setObjetos(objetosRef.current); })
+        .catch(() => {});
+    });
+  };
+
   /** Tras una carrera: recarga las celdas del servidor cubriendo TODO el bounding
    *  box del run (a partir de claimedCellsRef), no solo el viewport tight de zoom
    *  17. Permite luego VACIAR claimedCellsRef y pintar SOLO la verdad del servidor,
@@ -2251,6 +2303,10 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     }
 
     setIsRunning(true);
+    // Los logos se vuelven a pedir con el primer punto (pedirObjetosEnCarrera).
+    pilladosEnCarrera.clear();
+    objetosCarreraRef.current = null;
+    objetosIntentoRef.current = 0;
     lastGoodPointRef.current = Date.now();
     setGpsWeak(false);
     setShowRunMap(false);
@@ -2345,6 +2401,7 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     if (!tr || !isRunningRef.current) return null;
     const out = tr.addReading(r);
     if (out.kind === 'duplicate' || out.kind === 'skip') return out;
+    pedirObjetosEnCarrera(out.coord);
 
     // Sin pantalla, el punto se apunta pero no se pinta (ver appALaVista): lo
     // pinta pintarCarrera al volver. Solo cambia lo que se VE; km, celdas,
@@ -2379,6 +2436,7 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
           ? (o.x === celda.x && o.y === celda.y)
           : (Math.abs(o.x - celda.x) <= RADIO_LOGO && Math.abs(o.y - celda.y) <= RADIO_LOGO));
         if (pillado) {
+          pilladosEnCarrera.add(pillado.id);
           objetosRef.current = objetosRef.current.filter(o => o.id !== pillado.id);
           // Los logos de campaña suenan (uno para los simples y otro para los
           // dobles); si el sonido no puede, y en lo de Halloween, vibra como
@@ -2665,6 +2723,8 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     // Fuera la carrera viva: desde aquí la carrera es la que se guarda, y si
     // la pantalla se rehiciera ahora no hay nada que retomar.
     carreraViva = null;
+    pilladosEnCarrera.clear();
+    objetosCarreraRef.current = null;
     setIsRunning(false);
     marcarCarreraEnMarcha(false);
     setIsPaused(false);
