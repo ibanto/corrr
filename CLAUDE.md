@@ -98,6 +98,19 @@ prueba, deshacer.
 **29-nov, tarde — 1.11.20 PUBLICADA EN LAS DOS TIENDAS, con el OK de Iban («dale con la 20, publica»)**, por Claude con su Chrome: App Store Connect → «Publicar esta versión» (España) → «1.11.20 Listo para distribución»; Play Console → «Publicar 1 cambio» → «Última publicación el 29 de noviembre de 2026». **Falta ANUNCIARLA** cuando cada ficha enseñe la 1.11.20 (Android `LATEST_APP_VERSION` 1.11.20 / `LATEST_APP_VC` 99; iPhone `LATEST_IOS_VERSION` 1.11.20 / `LATEST_IOS_BUILD` 45; push con su OK). Lo de debajo es como estaba justo antes:
 **29-nov, tarde — 1.11.20 APROBADA EN LAS DOS TIENDAS, SIN PUBLICAR** (visto con el Chrome de Iban, comprobado que era el de este Mac con una página local en 127.0.0.1): App Store Connect → «1.11.20 Pendiente de publicación por el desarrollador», botón «Publicar esta versión» sin pulsar; Play Console → «Cambios listos para publicarse» · Producción · 1.11.20 · «Publicar 1 cambio» sin pulsar. **En Android la producción sigue siendo la 1.11.17 (vc95)**: «Última publicación el 13 de noviembre»; la 1.11.19 nunca llegó a producción. En iPhone está publicada la 1.11.19. `/app/version` sigue anunciando la 1.11.17 en las dos. Publicar y anunciar, solo con el OK de Iban.
 
+**30-nov — ANDROID 1.11.21 ANUNCIADA** (OK de Iban, «sí, anúnciala»): valores por defecto de `LATEST_APP_VERSION`
+1.11.21 / `LATEST_APP_VC` 100 en `routes/index.ts`, push a `main` y Railway lo despliega. El iPhone sigue anunciando la
+1.11.17 hasta que su ficha enseñe la 1.11.21 (entonces `LATEST_IOS_VERSION` 1.11.21 / `LATEST_IOS_BUILD` 46, con su OK).
+El CLI de Railway ha perdido la sesión (`railway login`): no se pudieron mirar sus variables.
+
+**30-nov — 1.11.21 PUBLICADA EN LAS DOS TIENDAS** (OK de Iban: «ya se pueden publicar las dos»). Play Console →
+Resumen de publicación → «Publicar 1 cambio» → «Publicar cambios»: «Última publicación el 30 de noviembre de 2026», y la
+ficha pública ya enseña 1.11.21 al momento. App Store Connect (había cerrado la sesión de noche; entró Iban) →
+«Publicar esta versión» (España) → «1.11.21 Listo para distribución»; la ficha (`itunes.apple.com/lookup?id=6805088892`)
+seguía en 1.11.20 justo después. **Sin anunciar todavía** (`/app/version` sigue en
+1.11.17): Android `LATEST_APP_VERSION` 1.11.21 / `LATEST_APP_VC` 100; iPhone `LATEST_IOS_VERSION` 1.11.21 /
+`LATEST_IOS_BUILD` 46, cada una cuando su ficha enseñe la 1.11.21 y con su OK.
+
 **29-nov, ~15:40 — 1.11.21 ENVIADA A REVISIÓN EN LAS DOS TIENDAS** (Iban la probó en su iPhone con el build 46 de
 TestFlight: «se escucha perfecto, ya podemos lanzar»). **Android**: Iban arrastró el AAB vc100 a la página que le dejé
 preparada (nombre «1.11.21» y notas es-ES de `store/notas-1.11.21.md`) y la envió él: Resumen de publicación → «Cambios
