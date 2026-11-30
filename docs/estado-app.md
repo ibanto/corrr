@@ -56,7 +56,7 @@ Ya en producción desde el 27-nov, **sin necesitar versión nueva de la app**:
 
 1. Probar el sonido y los dos iconos en un móvil real (TestFlight, campaña `prueba-sonido`).
 2. ~~Publicar la 1.11.21~~: hecho en las dos el 30-nov.
-3. **Android 1.11.21 anunciada el 30-nov.** Falta el iPhone, cuando su ficha muestre 1.11.21 (la 1.11.20 no llegó a anunciarse): `LATEST_IOS_VERSION` 1.11.21 / `LATEST_IOS_BUILD` 46; Android `LATEST_APP_VERSION` 1.11.21 / `LATEST_APP_VC` 100.
+3. **1.11.21 anunciada en las dos el 30-nov** (la 1.11.20 no llegó a anunciarse): `LATEST_IOS_VERSION` 1.11.21 / `LATEST_IOS_BUILD` 46; Android `LATEST_APP_VERSION` 1.11.21 / `LATEST_APP_VC` 100.
 4. Quitar la campaña `prueba-sonido` (lleva 2 logos fijos en casa de Iban desde el 29-nov para probar sin salir).
 4b. **El sonido no suena (29-nov)**: la app no vuelve a pedir los logos durante la carrera (solo avisa en vivo de los que había a ~1 km de donde se pulsó INICIAR) y el sonido simple está grabado muy flojo (pico −10,5 dB). **Arreglado en la 1.11.21 (Android vc100, iPhone build 46): probada en el emulador y por Iban en su iPhone («se escucha perfecto»), y enviada a revisión en las dos tiendas el 29-nov.** Falta publicarla y anunciarla con su OK. Detalle en el `## 0` del CLAUDE.md y en `store/notas-1.11.21.md`.
 5. Cambios sin subir a GitHub: los commits de la 1.11.20 y del CLAUDE.md son solo locales.

@@ -98,6 +98,10 @@ prueba, deshacer.
 **29-nov, tarde — 1.11.20 PUBLICADA EN LAS DOS TIENDAS, con el OK de Iban («dale con la 20, publica»)**, por Claude con su Chrome: App Store Connect → «Publicar esta versión» (España) → «1.11.20 Listo para distribución»; Play Console → «Publicar 1 cambio» → «Última publicación el 29 de noviembre de 2026». **Falta ANUNCIARLA** cuando cada ficha enseñe la 1.11.20 (Android `LATEST_APP_VERSION` 1.11.20 / `LATEST_APP_VC` 99; iPhone `LATEST_IOS_VERSION` 1.11.20 / `LATEST_IOS_BUILD` 45; push con su OK). Lo de debajo es como estaba justo antes:
 **29-nov, tarde — 1.11.20 APROBADA EN LAS DOS TIENDAS, SIN PUBLICAR** (visto con el Chrome de Iban, comprobado que era el de este Mac con una página local en 127.0.0.1): App Store Connect → «1.11.20 Pendiente de publicación por el desarrollador», botón «Publicar esta versión» sin pulsar; Play Console → «Cambios listos para publicarse» · Producción · 1.11.20 · «Publicar 1 cambio» sin pulsar. **En Android la producción sigue siendo la 1.11.17 (vc95)**: «Última publicación el 13 de noviembre»; la 1.11.19 nunca llegó a producción. En iPhone está publicada la 1.11.19. `/app/version` sigue anunciando la 1.11.17 en las dos. Publicar y anunciar, solo con el OK de Iban.
 
+**30-nov — iPHONE 1.11.21 ANUNCIADA TAMBIÉN** (OK de Iban, «sí, anúnciala», en cuanto la ficha de App Store enseñó la
+1.11.21, publicada a las 9:16): `LATEST_IOS_VERSION` 1.11.21 / `LATEST_IOS_BUILD` 46 por defecto en `routes/index.ts`.
+Las dos tiendas anuncian ya la 1.11.21. `MIN_APP_VERSION` sigue en 1.11.11. Sin push a los corredores.
+
 **30-nov — ANDROID 1.11.21 ANUNCIADA** (OK de Iban, «sí, anúnciala»): valores por defecto de `LATEST_APP_VERSION`
 1.11.21 / `LATEST_APP_VC` 100 en `routes/index.ts`, push a `main` y Railway lo despliega. El iPhone sigue anunciando la
 1.11.17 hasta que su ficha enseñe la 1.11.21 (entonces `LATEST_IOS_VERSION` 1.11.21 / `LATEST_IOS_BUILD` 46, con su OK).
