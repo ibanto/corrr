@@ -8535,7 +8535,7 @@ function retoParaAppDeAntes(r: any) {
   const donde = [r.deAqui ? '' : String(r.ciudad ?? '').toUpperCase(), r.fechas].filter(Boolean).join(' · ');
   if (!r.finalizado) return donde === (r.fechas ?? '') ? r : { ...r, fechas: donde };
   const lista: string[] = (r.ganadores ?? []).map((g: any, i: number) =>
-    `${i + 1}.º ${g.name} · ${g.cuantos} ${g.cuantos === 1 ? 'logo' : 'logos'}`);
+    `${i + 1}.º ${g.name} · ${g.cuantos} ${g.cuantos === 1 ? 'punto' : 'puntos'}`);
   return {
     ...r,
     fechas: ['FINALIZADO', donde].filter(Boolean).join(' · '),
@@ -9047,6 +9047,12 @@ const DE_ESTE_EVENTO = (alias: string) =>
  *  ganadores (los primeros). A igualdad de cogidos y de puntos va delante quien
  *  llegó antes a esa cifra, que es lo que dicen las bases del reto de Navidad. */
 async function clasificacionDe(tipo: string, cuantos: number) {
+  // En un reto gana quien más PUNTOS tiene: un logo doble cuenta 2 (Iban,
+  // 5-dic-2026; las bases dicen «gana quien tenga más puntos de logos»). Hasta
+  // entonces se ordenaba por logos y el doble no servía para ganar. Y la cifra
+  // que se enseña (`cuantos`) pasa a ser esos puntos; los logos van en `logos`.
+  // Halloween sigue como estaba: por calabazas.
+  const porPuntos = !['calabaza', 'fantasma', 'zombi'].includes(tipo);
   const { rows } = await db.query(
     `SELECT u.id, u.display_name, COUNT(*)::int AS cuantos, SUM(o.puntos)::int AS puntos
        FROM objetos o JOIN users u ON u.id = o.tomado_por
@@ -9055,11 +9061,12 @@ async function clasificacionDe(tipo: string, cuantos: number) {
         AND (o.tipo IN ('calabaza', 'fantasma', 'zombi') OR EXISTS (
           SELECT 1 FROM campana_apuntados a WHERE a.tipo = o.tipo AND a.user_id = o.tomado_por))
       GROUP BY u.id, u.display_name
-      ORDER BY cuantos DESC, puntos DESC, MAX(o.tomado_at) ASC
+      ORDER BY ${porPuntos ? 'puntos DESC' : 'cuantos DESC, puntos DESC'}, MAX(o.tomado_at) ASC
       LIMIT $2`,
     [tipo, cuantos],
   );
-  return rows as { id: string; display_name: string; cuantos: number; puntos: number }[];
+  return (rows as { id: string; display_name: string; cuantos: number; puntos: number }[])
+    .map(r => (porPuntos ? { ...r, logos: r.cuantos, cuantos: r.puntos } : { ...r, logos: r.cuantos }));
 }
 
 app.get('/objetos/ranking', { preHandler: requireAuth }, async (req: any, reply) => {

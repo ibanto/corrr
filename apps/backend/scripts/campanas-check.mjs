@@ -179,7 +179,7 @@ await db.query(`INSERT INTO campanas (tipo, datos, modo, creada_at) VALUES
 // pero Ibanto llegó antes; Ana cogió 1; Sevillano cogió 5 SIN apuntarse.
 const cogido = (tipo, quien, cuando, hasta) => db.query(
   `INSERT INTO objetos (tipo, cell_x, cell_y, puntos, desde, hasta, tomado_por, tomado_at)
-   VALUES ($1, 1, 1, 200, $4, $5, $2, $3)`, [tipo, quien, cuando, hace(200), hasta]);
+   VALUES ($1, 1, 1, 1, $4, $5, $2, $3)`, [tipo, quien, cuando, hace(200), hasta]);
 const finAcabado = hace(1);
 for (const h of [50, 40, 30]) await cogido('acabado', iban, hace(h), finAcabado);
 for (const h of [45, 35, 20]) await cogido('acabado', karol, hace(h), finAcabado);
@@ -226,7 +226,7 @@ comprueba('retoTerminado: el acabado sí, el que sigue no, y las calabazas vieja
 const viejoAcabado = retoParaAppDeAntes(acabado);
 comprueba('app de antes: el terminado lleva FINALIZADO delante de las fechas', viejoAcabado.fechas === 'FINALIZADO · SEVILLA · DEL 1 AL 7', viejoAcabado.fechas);
 comprueba('app de antes: los ganadores van en el texto',
-  viejoAcabado.texto === 'Este reto ha terminado. Ya no se puede apuntar nadie.\n\nGANADORES\n1.º Ibanto · 3 logos\n2.º KarolK · 3 logos',
+  viejoAcabado.texto === 'Este reto ha terminado. Ya no se puede apuntar nadie.\n\nGANADORES\n1.º Ibanto · 3 puntos\n2.º KarolK · 3 puntos',
   JSON.stringify(viejoAcabado.texto));
 comprueba('app de antes: al de esa ciudad no se le repite la ciudad', retoParaAppDeAntes(el(deSevi, 'acabado')).fechas === 'FINALIZADO · DEL 1 AL 7');
 const viejoDesierto = retoParaAppDeAntes(desierto);
@@ -311,6 +311,29 @@ comprueba('meterla en el grupo basta: lo ve sin tocar el reto', await veGrupal(k
 comprueba('y los de otro grupo siguen sin verlo', !(await veGrupal(ana)));
 await db.query(`DELETE FROM grupos_corredores WHERE grupo = 'Probadores' AND user_id = $1`, [karol]);
 comprueba('al sacarla del grupo deja de verlo', !(await veGrupal(karol)));
+
+// ── Gana quien más PUNTOS tiene: el logo doble cuenta 2 (5-dic-2026) ──
+// Hasta ese día se ordenaba por logos y el doble no servía para ganar, aunque
+// las bases y la ficha del reto dicen «gana quien más puntos tenga».
+{
+  await db.query(`INSERT INTO campanas (tipo, datos, modo) VALUES ('condobles', $1, 'si')`,
+    [JSON.stringify({ tipo: 'condobles', nombre: 'Con dobles', ciudad: 'Sevilla' })]);
+  const fin = new Date(Date.now() + 864e5).toISOString();
+  const coge = (quien, puntos, horas) => db.query(
+    `INSERT INTO objetos (tipo, cell_x, cell_y, puntos, desde, hasta, tomado_por, tomado_at)
+     VALUES ('condobles', 1, 1, $1, $2, $3, $4, $5)`, [puntos, hace(200), fin, quien, hace(horas)]);
+  await coge(ana, 2, 30); await coge(ana, 2, 29);                      // 2 logos dobles: 4 puntos
+  await coge(karol, 1, 28); await coge(karol, 1, 27); await coge(karol, 1, 20); // 3 normales: 3 puntos
+  await coge(iban, 2, 26); await coge(iban, 1, 10);                    // 1 doble + 1 normal: 3 puntos, más tarde
+  await db.query(`INSERT INTO campana_apuntados (tipo, user_id) VALUES ('condobles', $1), ('condobles', $2), ('condobles', $3)`,
+    [ana, karol, iban]);
+  const tabla = await clasificacionDe('condobles', 20);
+  comprueba('con dobles gana quien más puntos tiene, aunque tenga menos logos',
+    tabla.map(g => `${g.display_name} ${g.cuantos}`).join(', ') === 'Ana 4, KarolK 3, Ibanto 3',
+    tabla.map(g => `${g.display_name} ${g.cuantos}p/${g.logos}l`).join(', '));
+  comprueba('empate a puntos: gana quien llegó antes, no quien tiene más logos', tabla[1].display_name === 'KarolK');
+  comprueba('y los logos siguen ahí aparte', tabla[0].logos === 2 && tabla[1].logos === 3);
+}
 
 // ── La línea del término municipal (5-dic-2026) ──
 // La zona de un reto era el RECTÁNGULO de OpenStreetMap: el de Sant Cugat
