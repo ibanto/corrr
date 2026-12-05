@@ -312,5 +312,61 @@ comprueba('y los de otro grupo siguen sin verlo', !(await veGrupal(ana)));
 await db.query(`DELETE FROM grupos_corredores WHERE grupo = 'Probadores' AND user_id = $1`, [karol]);
 comprueba('al sacarla del grupo deja de verlo', !(await veGrupal(karol)));
 
+// ── La línea del término municipal (5-dic-2026) ──
+// La zona de un reto era el RECTÁNGULO de OpenStreetMap: el de Sant Cugat
+// metía Rubí, Cerdanyola y Collserola, y 402 de 641 logos cayeron fuera.
+// Con `poligono`, la siembra y el renacer solo usan calles de dentro.
+{
+  const iniCel = dist.indexOf('function cellToCoord(');
+  const cellToCoord = new Function(constantes + dist.slice(iniCel, dist.indexOf('\n}\n', iniCel) + 2) + '; return cellToCoord;')();
+  const { dentroDePoligono, filtroDeZona, zonaDeCampana } = new Function('cellToCoord', 'coordToCell',
+    sacar('cajasDeCampana') + sacar('dentroDePoligono') + sacar('filtroDeZona') + sacar('zonaDeCampana')
+    + '; return { dentroDePoligono, filtroDeZona, zonaDeCampana };')(cellToCoord, coordToCell);
+  // Un triángulo dentro de la caja de Barcelona: la mitad de abajo a la izquierda.
+  const tri = [[[2.052, 41.317], [2.228, 41.317], [2.052, 41.468], [2.052, 41.317]]];
+  const dentroTri = coordToCell(41.33, 2.07), fueraTri = coordToCell(41.45, 2.21);
+  comprueba('línea: una celda de dentro, dentro', dentroDePoligono(tri, dentroTri.x, dentroTri.y));
+  comprueba('línea: una del rectángulo pero fuera de la línea, fuera', !dentroDePoligono(tri, fueraTri.x, fueraTri.y));
+  comprueba('sin línea vale el rectángulo, como antes', dentroDePoligono(undefined, fueraTri.x, fueraTri.y) && filtroDeZona({}) === undefined);
+  const conLinea = { tipo: 't', ciudad: 'Barcelona', lugar: 'x', limites: bcn,
+    zonas: [{ ciudad: 'Barcelona', lugar: 'x', limites: bcn, poligono: tri }] };
+  comprueba('la zona del reto lleva su línea', zonaDeCampana(conLinea, dentroTri.x, dentroTri.y)?.poligono === tri);
+  comprueba('y una campaña de antes, sin línea, sigue igual', zonaDeCampana(vieja, 0, 0)?.poligono === undefined);
+
+  const { sembrar } = await import(join(raiz, 'dist/services/objetos.js'));
+  const db2 = new PGlite();
+  await db2.exec(`
+    CREATE TABLE calles (cell_x INTEGER, cell_y INTEGER);
+    CREATE TABLE cells (cell_x INTEGER, cell_y INTEGER);
+    CREATE TABLE objetos (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL, cell_x INTEGER NOT NULL, cell_y INTEGER NOT NULL,
+      puntos INTEGER NOT NULL DEFAULT 1, doble BOOLEAN NOT NULL DEFAULT FALSE, desde TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      hasta TIMESTAMPTZ, tomado_por UUID, tomado_at TIMESTAMPTZ);`);
+  // Una cuadrícula de calles por toda la caja, cada 40 celdas.
+  const caja = cajasDeCampana(conLinea)[0].caja;
+  const xs = [], ys = [];
+  for (let x = caja.x0; x <= caja.x1; x += 40) for (let y = caja.y0; y <= caja.y1; y += 40) { xs.push(x); ys.push(y); }
+  await db2.query('INSERT INTO calles SELECT * FROM unnest($1::int[], $2::int[])', [xs, ys]);
+  const desde = new Date(), hasta = new Date(Date.now() + 864e5);
+  const filtro = filtroDeZona(conLinea.zonas[0]);
+  const puestos = await sembrar(db2, { cuantos: 200, tipo: 't', puntos: 1, desde, hasta, caja, dentro: filtro });
+  comprueba('sembrar con línea: todos dentro', puestos.length > 50 && puestos.every(p => dentroDePoligono(tri, p.x, p.y)),
+    `${puestos.length} puestos`);
+  const sinLinea = await sembrar(db2, { cuantos: 200, tipo: 'u', puntos: 1, desde, hasta, caja, separacionAjena: 0 });
+  comprueba('sembrar sin línea: también fuera, como antes', sinLinea.some(p => !dentroDePoligono(tri, p.x, p.y)));
+  // El renacer: un logo cogido pegado al borde. Primero cerca, luego en toda la zona, siempre dentro.
+  await db2.exec(`DELETE FROM objetos`);
+  const borde = coordToCell(41.39, 2.14);
+  let todosDentro = true, nacidos = 0;
+  for (let i = 0; i < 30; i++) {
+    const cerca = { x0: borde.x - 50, x1: borde.x + 50, y0: borde.y - 50, y1: borde.y + 50 };
+    let n = await sembrar(db2, { cuantos: 1, tipo: 'r', puntos: 1, desde, hasta, caja: cerca, dentro: filtro });
+    if (n.length === 0) n = await sembrar(db2, { cuantos: 1, tipo: 'r', puntos: 1, desde, hasta, caja, dentro: filtro });
+    nacidos += n.length;
+    if (!n.every(p => dentroDePoligono(tri, p.x, p.y))) todosDentro = false;
+  }
+  comprueba('renacer junto al borde: siempre dentro de la línea', todosDentro && nacidos > 0, `${nacidos} nacidos`);
+  await db2.close();
+}
+
 console.log(fallos ? `\n${fallos} fallo(s) en las campañas.` : '\nCampañas en orden.');
 process.exit(fallos ? 1 : 0);

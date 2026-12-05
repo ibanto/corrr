@@ -5293,8 +5293,11 @@ app.post('/runs', {
         await renacerLogoFijo(client, o, hasta, ESPERA_REAPARICION_LOGO_MS);
         continue;
       }
-      const zona = cajaDeCampana(campana, o.x, o.y);
-      const cajaEntera = zona ?? { x0: o.x - radio, x1: o.x + radio, y0: o.y - radio, y1: o.y + radio };
+      const zonaReto = zonaDeCampana(campana, o.x, o.y);
+      const cajaEntera = zonaReto?.caja ?? { x0: o.x - radio, x1: o.x + radio, y0: o.y - radio, y1: o.y + radio };
+      // Y dentro de la línea del término, si la tiene (5-dic-2026): cerca del
+      // borde, el rectángulo lo mandaba a Rubí o a Collserola.
+      const dentro = filtroDeZona(zonaReto);
       let nuevas: { x: number; y: number }[] = [];
       if (esLogo) {
         const cerca = {
@@ -5302,12 +5305,12 @@ app.post('/runs', {
           y0: Math.max(cajaEntera.y0, o.y - RADIO_RENACER_LOGO), y1: Math.min(cajaEntera.y1, o.y + RADIO_RENACER_LOGO),
         };
         nuevas = await sembrar(client as any, {
-          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cerca,
+          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cerca, dentro,
         }).catch(() => [] as { x: number; y: number }[]);
       }
       if (nuevas.length === 0) {
         nuevas = await sembrar(client as any, {
-          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cajaEntera,
+          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cajaEntera, dentro,
         }).catch(() => [] as { x: number; y: number }[]);
       }
       // Y la calabaza que nace trae sus fantasmas, con premios nuevos.
@@ -8240,7 +8243,10 @@ type Campana = {
   limites: { sur: number; norte: number; oeste: number; este: number } | null;
   /** Una por ciudad (Iban, 6-nov: «poder poner varias ciudades y no solo una»).
    *  Las campañas guardadas antes no la llevan: valen `ciudad` y `limites`. */
-  zonas?: { ciudad: string; lugar: string; limites: NonNullable<Campana['limites']> }[];
+  zonas?: { ciudad: string; lugar: string; limites: NonNullable<Campana['limites']>;
+    /** La línea del término municipal ([lng, lat], una o más piezas), de
+     *  Nominatim. Sin ella, la zona es el rectángulo `limites` (5-dic-2026). */
+    poligono?: [number, number][][] }[];
   /** Cuántos ganan cuando el reto termina: los primeros de la clasificación
    *  (Iban, 12-nov: «lo elijo en cada reto»). Las de antes no lo llevan: 3. */
   ganan?: number;
@@ -8325,15 +8331,39 @@ type Caja = { x0: number; x1: number; y0: number; y1: number };
  *  por longitud de calle, así que la mayoría cae en el casco y pocos en las
  *  pedanías. OJO: es el RECTÁNGULO que da OpenStreetMap, no la línea del
  *  término municipal; el de Barcelona mete también L'Hospitalet y Sant Adrià. */
-function cajasDeCampana(c: Campana | null): { ciudad: string; caja: Caja }[] {
+function cajasDeCampana(c: Campana | null): { ciudad: string; caja: Caja; poligono?: [number, number][][] }[] {
   if (!c) return [];
   const zonas = c.zonas?.length ? c.zonas
     : (c.limites ? [{ ciudad: c.ciudad, lugar: c.lugar, limites: c.limites }] : []);
   return zonas.map(z => {
     const sw = coordToCell(z.limites.sur, z.limites.oeste);
     const ne = coordToCell(z.limites.norte, z.limites.este);
-    return { ciudad: z.ciudad, caja: { x0: sw.x, x1: ne.x, y0: sw.y, y1: ne.y } };
+    return { ciudad: z.ciudad, caja: { x0: sw.x, x1: ne.x, y0: sw.y, y1: ne.y },
+      poligono: (z as any).poligono as [number, number][][] | undefined };
   });
+}
+
+/** ¿Cae la celda dentro de la línea del término? Sin línea, sí (vale el
+ *  rectángulo, como hasta el 5-dic-2026). Rayo hacia el este, pieza a pieza. */
+function dentroDePoligono(piezas: [number, number][][] | undefined, x: number, y: number): boolean {
+  if (!Array.isArray(piezas) || piezas.length === 0) return true;
+  const { lat, lng } = cellToCoord(x + 0.5, y + 0.5);
+  for (const anillo of piezas) {
+    if (!Array.isArray(anillo) || anillo.length < 3) continue;
+    let dentro = false;
+    for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+      const [xi, yi] = anillo[i], [xj, yj] = anillo[j];
+      if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) dentro = !dentro;
+    }
+    if (dentro) return true;
+  }
+  return false;
+}
+
+/** El filtro para `sembrar` de una zona: solo si tiene línea del término. */
+function filtroDeZona(zona: { poligono?: [number, number][][] } | null | undefined) {
+  const p = zona?.poligono;
+  return p?.length ? (x: number, y: number) => dentroDePoligono(p, x, y) : undefined;
 }
 
 /** Dónde renace un logo cogido: en la ciudad donde estaba, para que a fuerza
@@ -8342,19 +8372,32 @@ function cajaDeCampana(c: Campana | null, x: number, y: number): Caja | null {
   const cajas = cajasDeCampana(c).map(z => z.caja);
   return cajas.find(k => x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1) ?? cajas[0] ?? null;
 }
+/** Lo mismo, con la línea del término de esa ciudad si la tiene. */
+function zonaDeCampana(c: Campana | null, x: number, y: number) {
+  const zonas = cajasDeCampana(c);
+  return zonas.find(({ caja: k }) => x >= k.x0 && x <= k.x1 && y >= k.y0 && y <= k.y1) ?? zonas[0] ?? null;
+}
 
 /** Los límites de una ciudad de España, de Nominatim (OpenStreetMap, gratis).
  *  Solo se llama al guardar la campaña desde el panel, nunca desde la app:
  *  Nominatim pide no pasar de una petición por segundo. */
-async function limitesDeCiudad(ciudad: string): Promise<{ lugar: string; limites: Campana['limites'] } | null> {
+async function limitesDeCiudad(ciudad: string): Promise<{ lugar: string; limites: Campana['limites']; poligono?: [number, number][][] } | null> {
+  // polygon_threshold simplifica la línea a ~30 m: sobra para decidir dónde
+  // cae un logo y deja la ficha en unos pocos KB.
   const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(ciudad)}`
-    + '&countrycodes=es&format=jsonv2&limit=1&featureType=city';
+    + '&countrycodes=es&format=jsonv2&limit=1&featureType=city&polygon_geojson=1&polygon_threshold=0.0003';
   const res = await fetch(url, { headers: { 'User-Agent': 'CORRR/1.0 (hola@corrr.es)' } });
   if (!res.ok) return null;
   const [r] = await res.json() as any[];
   if (!r?.boundingbox) return null;
   const [sur, norte, oeste, este] = r.boundingbox.map(Number);
-  return { lugar: r.display_name, limites: { sur, norte, oeste, este } };
+  // Solo el contorno de fuera de cada pieza (los agujeros, si los hay, cuentan
+  // como dentro). Si no viene línea, la zona sigue siendo el rectángulo.
+  const g = r.geojson;
+  const piezas: [number, number][][] = g?.type === 'Polygon' ? [g.coordinates[0]]
+    : g?.type === 'MultiPolygon' ? g.coordinates.map((p: any) => p[0]) : [];
+  const poligono = piezas.filter(a => Array.isArray(a) && a.length >= 3);
+  return { lugar: r.display_name, limites: { sur, norte, oeste, este }, ...(poligono.length ? { poligono } : {}) };
 }
 
 /** Dónde está una dirección (para los logos fijos). Vale también el punto de
@@ -8845,7 +8888,7 @@ app.post('/admin/campana', { preHandler: requireAdmin }, async (req: any, reply)
     if (!sitio?.limites) {
       return reply.status(400).send({ error: `No encuentro "${nombre}" en el mapa. Escríbela como sale en Google Maps` });
     }
-    zonas.push({ ciudad: nombre, lugar: sitio.lugar, limites: sitio.limites });
+    zonas.push({ ciudad: nombre, lugar: sitio.lugar, limites: sitio.limites, ...(sitio.poligono ? { poligono: sitio.poligono } : {}) });
   }
   c.zonas = zonas;
   c.ciudad = zonas.map(z => z.ciudad).join(', ');
@@ -9191,10 +9234,10 @@ app.post('/admin/objetos', { preHandler: requireAdmin }, async (req: any, reply)
   // Los dobles solo van en los retos de marca (`enCampana`): lo de Halloween
   // y las siembras sueltas no se tocan.
   let pctDobles = 0;
-  async function sembrarAqui(caja: any) {
+  async function sembrarAqui(caja: any, dentro?: (x: number, y: number) => boolean) {
     const celdas = await sembrar(db, {
       cuantos: n, tipo: elTipo, puntos: losPuntos, desde: d, hasta: h, caja, fuente: deDonde,
-      dobles: pctDobles,
+      dobles: pctDobles, dentro,
     });
     doblesPuestos += celdas.filter(c => c.doble).length;
     // Los fantasmas van SIEMPRE con las calabazas, nunca sueltos: se siembran
@@ -9237,6 +9280,7 @@ app.post('/admin/objetos', { preHandler: requireAdmin }, async (req: any, reply)
   }
 
   let caja;
+  let dentroDeLaZona: ((x: number, y: number) => boolean) | undefined;
   let donde = '';
   let fijosPuestos = 0;
   if (req.body?.enCampana === true) {
@@ -9256,7 +9300,7 @@ app.post('/admin/objetos', { preHandler: requireAdmin }, async (req: any, reply)
       const partes: string[] = [];
       const vacias: string[] = [];
       for (const z of zonas) {
-        const r = await sembrarAqui(z.caja);
+        const r = await sembrarAqui(z.caja, filtroDeZona(z));
         puestas += r.puestas;
         partes.push(`${z.ciudad} ${r.puestas}`);
         if (r.puestas === 0) vacias.push(z.ciudad);
@@ -9267,6 +9311,7 @@ app.post('/admin/objetos', { preHandler: requireAdmin }, async (req: any, reply)
       });
     }
     caja = zonas[0].caja;
+    dentroDeLaZona = filtroDeZona(zonas[0]);
     donde = ` por toda ${c.ciudad}`;
   } else if (typeof cerca === 'string' && cerca.trim()) {
     const quien = cerca.trim();
@@ -9280,7 +9325,7 @@ app.post('/admin/objetos', { preHandler: requireAdmin }, async (req: any, reply)
     donde = ` cerca de ${usuarios[0].display_name}`;
   }
 
-  const { puestas, fantasmas } = await sembrarAqui(caja);
+  const { puestas, fantasmas } = await sembrarAqui(caja, dentroDeLaZona);
   return reply.send({ ok: true, puestas, fantasmas, pedidas: n, donde, fuente: deDonde, puntos: losPuntos, fijos: fijosPuestos, dobles: doblesPuestos });
 });
 

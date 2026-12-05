@@ -68,6 +68,10 @@ export async function sembrar(
      *  marcado como `doble`. Se eligen al azar entre los que caben; con un
      *  porcentaje mayor que cero sale como mínimo uno si caben dos o más. */
     dobles?: number;
+    /** Si se da, solo valen las celdas para las que diga que sí: la línea del
+     *  término municipal de un reto (5-dic-2026). La caja es el RECTÁNGULO de
+     *  OpenStreetMap, y el de Sant Cugat metía Rubí, Cerdanyola y Collserola. */
+    dentro?: (x: number, y: number) => boolean;
   },
 ): Promise<{ x: number; y: number; doble: boolean }[]> {
   const { cuantos, tipo, puntos, desde, hasta, caja, fuente = 'calles' } = opciones;
@@ -82,7 +86,9 @@ export async function sembrar(
     : '';
   const pedir = (tabla: string) => db.query(
     `SELECT cell_x, cell_y FROM ${tabla} ${filtro} ORDER BY random() LIMIT $1`,
-    [cuantos * 25],
+    // Con la línea del término se descartan las de fuera, así que se piden
+    // más: en el rectángulo de Sant Cugat, 6 de cada 10 calles caen fuera.
+    [cuantos * (opciones.dentro ? 100 : 25)],
   );
   // El respaldo va POR CAJA, no por tabla entera. Antes solo se miraba si la
   // tabla `calles` estaba vacía del todo, y eso dejaba fuera a quien corre en
@@ -96,10 +102,12 @@ export async function sembrar(
   // dejado sus propias celdas, y sobre esas sí se puede sembrar.
   let candidatas: any[] = [];
   let deDondeSalieron = fuente === 'pisadas' ? 'cells' : 'calles';
-  ({ rows: candidatas } = await pedir(deDondeSalieron));
+  const valen = (filas: any[]) => opciones.dentro
+    ? filas.filter(c => opciones.dentro!(c.cell_x, c.cell_y)) : filas;
+  candidatas = valen((await pedir(deDondeSalieron)).rows);
   if (candidatas.length === 0 && deDondeSalieron === 'calles') {
     deDondeSalieron = 'cells';
-    ({ rows: candidatas } = await pedir('cells'));
+    candidatas = valen((await pedir('cells')).rows);
   }
 
   // Los que ya están puestos y siguen libres, para respetar la separación.
