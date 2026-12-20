@@ -49,11 +49,22 @@ export const ASUNTO_HALLOWEEN = '🎃 Tu barrio se va a llenar de calabazas';
 export const CAMPANA_RETO = 'reto-navidad-empuje';
 export const ASUNTO_RETO = 'Hay 254 logos sueltos y nadie los vigila';
 
+/** Recta final del mismo reto (sáb 2-ene-2027): el último fin de semana
+ *  entero antes del cierre del jueves 7 a las 23:59. Campaña aparte y no otra
+ *  tanda de la de arriba a propósito: `email_envios` guarda a quién se le
+ *  mandó cada campaña, así que con el mismo identificador no le llegaría a
+ *  nadie. Aquí NO se escribe ninguna cifra que cambie sola (logos libres,
+ *  puntos del podio): solo los días que faltan y la fecha de cierre, que son
+ *  fijos. Lo que cambia va en la notificación, que se escribe ese día. */
+export const CAMPANA_RETO_FINAL = 'reto-navidad-final';
+export const ASUNTO_RETO_FINAL = 'Quedan 5 días y el masaje sigue sin dueño';
+
 /** 'nada': ninguna carrera. 'poco': alguna, pero 100 puntos o menos.
  *  'doble': ninguna carrera, y se le recuerda con el x2 por delante.
  *  'halloween': el evento, para todos.
- *  'reto': empuje de mitad del Reto de Navidad, solo a los apuntados. */
-export type Variante = 'nada' | 'poco' | 'doble' | 'halloween' | 'reto';
+ *  'reto': empuje de mitad del Reto de Navidad, solo a los apuntados.
+ *  'reto-final': la recta final de ese mismo reto. */
+export type Variante = 'nada' | 'poco' | 'doble' | 'halloween' | 'reto' | 'reto-final';
 
 const TEXTOS: Record<Variante, {
   preheader: string; intro: string; circuito: string; misiones: string; boton: string;
@@ -139,6 +150,26 @@ const TEXTOS: Record<Variante, {
       'Hasta el 7 de enero, 23:59.',
       'Entre el turrón, los cuñados y la manta, salir a correr es casi un acto de rebeldía.',
       'Y los logos no se cazan solos.',
+    ],
+  },
+  'reto-final': {
+    preheader: 'El reto se cierra el jueves 7 a las 23:59. Después, nada.',
+    intro: 'el Reto de Navidad se acaba el jueves 7 a las 23:59. Quedan cinco días y los logos siguen ahí fuera, esperando a alguien con ganas.',
+    circuito: 'Dos salidas de aquí al jueves y te plantas en el podio. Y los logos con aro dorado siguen valiendo el doble, por si quieres atajar.',
+    misiones: '// LO QUE TE LLEVAS SI APRIETAS',
+    boton: 'Última oportunidad',
+    bloque: '5 días<br>y se acabó',
+    hero: 'https://ibanto.github.io/corrr/email/reto-navidad-final.jpg',
+    asunto: ASUNTO_RETO_FINAL,
+    lista: [
+      '1.º Masaje deportivo — 55 min',
+      '2.º Masaje — 30 min',
+      '3.º Presoterapia — 45 min',
+    ],
+    cierre: [
+      'Jueves 7 de enero, 23:59.',
+      'Después, el masaje se lo lleva otro y tú te quedas con la excusa.',
+      'Sal a correr, anda.',
     ],
   },
 };

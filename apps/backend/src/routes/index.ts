@@ -29,6 +29,7 @@ import {
 import {
   CAMPANA_REACTIVACION, ASUNTO_REACTIVACION, CAMPANA_DOBLE, ASUNTO_DOBLE,
   CAMPANA_HALLOWEEN, ASUNTO_HALLOWEEN, CAMPANA_RETO, ASUNTO_RETO,
+  CAMPANA_RETO_FINAL, ASUNTO_RETO_FINAL,
   htmlReactivacion, textoReactivacion, Variante,
 } from '../services/emailReactivacion.js';
 
@@ -9702,7 +9703,7 @@ const SQL_VARIANTE_REACTIVACION =
  *  (`email_baja_at`), el correo verificado, fuera bots y cuentas de revisión,
  *  y nadie lo recibe dos veces (`email_envios`). */
 const TIPO_RETO_NAVIDAD = 'invisibletraining';
-const SQL_PENDIENTES_RETO = `
+const pendientesDelReto = (): string => `
       (u.email_verified OR u.google_id IS NOT NULL)
       AND NOT u.es_bot
       AND u.email_baja_at IS NULL
@@ -9735,9 +9736,15 @@ const CAMPANAS: Record<string, { asunto: string; pendientes: string; variante: s
   },
   [CAMPANA_RETO]: {
     asunto: ASUNTO_RETO,
-    pendientes: SQL_PENDIENTES_RETO,
+    pendientes: pendientesDelReto(),
     variante: `'reto'`,
     titulo: 'Reto de Navidad — a los apuntados, a mitad del reto',
+  },
+  [CAMPANA_RETO_FINAL]: {
+    asunto: ASUNTO_RETO_FINAL,
+    pendientes: pendientesDelReto(),
+    variante: `'reto-final'`,
+    titulo: 'Reto de Navidad — a los apuntados, la recta final',
   },
 };
 
@@ -9939,6 +9946,7 @@ app.post('/admin/email/reactivacion', { preHandler: requireAdmin }, async (req: 
     const { rows } = await db.query('SELECT display_name FROM users WHERE email = $1', [para]);
     const cual: Variante = campana === CAMPANA_HALLOWEEN ? 'halloween'
       : campana === CAMPANA_RETO ? 'reto'
+      : campana === CAMPANA_RETO_FINAL ? 'reto-final'
       : campana === CAMPANA_DOBLE ? 'doble'
       : (variante === 'poco' ? 'poco' : 'nada');
     const { data, error } = await enviarReactivacion(
