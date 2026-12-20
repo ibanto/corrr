@@ -28,7 +28,7 @@ import {
 } from '../services/territorio.js';
 import {
   CAMPANA_REACTIVACION, ASUNTO_REACTIVACION, CAMPANA_DOBLE, ASUNTO_DOBLE,
-  CAMPANA_HALLOWEEN, ASUNTO_HALLOWEEN,
+  CAMPANA_HALLOWEEN, ASUNTO_HALLOWEEN, CAMPANA_RETO, ASUNTO_RETO,
   htmlReactivacion, textoReactivacion, Variante,
 } from '../services/emailReactivacion.js';
 
@@ -9695,6 +9695,23 @@ const SQL_PENDIENTES_HALLOWEEN = `
 const SQL_VARIANTE_REACTIVACION =
   `CASE WHEN EXISTS (SELECT 1 FROM runs r WHERE r.user_id = u.id) THEN 'poco' ELSE 'nada' END`;
 
+/** Público del EMPUJE DEL RETO: solo quien está apuntado al reto de Invisible
+ *  Training. No es una campaña de reactivación —no mira puntos, ni carreras,
+ *  ni días desde el alta—: es un recordatorio a gente que se apuntó a algo y
+ *  tiene premio esperando. Lo que sí se respeta, como en todas: la baja
+ *  (`email_baja_at`), el correo verificado, fuera bots y cuentas de revisión,
+ *  y nadie lo recibe dos veces (`email_envios`). */
+const TIPO_RETO_NAVIDAD = 'invisibletraining';
+const SQL_PENDIENTES_RETO = `
+      (u.email_verified OR u.google_id IS NOT NULL)
+      AND NOT u.es_bot
+      AND u.email_baja_at IS NULL
+      AND u.email NOT ILIKE '%@corrr.es'
+      AND u.email NOT ILIKE '%+googletest@%'
+      AND EXISTS (SELECT 1 FROM campana_apuntados ca
+                   WHERE ca.user_id = u.id AND ca.tipo = '${TIPO_RETO_NAVIDAD}')
+      AND NOT EXISTS (SELECT 1 FROM email_envios e WHERE e.user_id = u.id AND e.campana = $1)`;
+
 /** Las campañas que se pueden lanzar, cada una con su público y su versión del
  *  texto. Añadir una es añadir una entrada aquí. */
 const CAMPANAS: Record<string, { asunto: string; pendientes: string; variante: string; titulo: string }> = {
@@ -9715,6 +9732,12 @@ const CAMPANAS: Record<string, { asunto: string; pendientes: string; variante: s
     pendientes: SQL_PENDIENTES_HALLOWEEN,
     variante: `'halloween'`,
     titulo: 'Halloween — a TODO el mundo (menos quien se dio de baja)',
+  },
+  [CAMPANA_RETO]: {
+    asunto: ASUNTO_RETO,
+    pendientes: SQL_PENDIENTES_RETO,
+    variante: `'reto'`,
+    titulo: 'Reto de Navidad — a los apuntados, a mitad del reto',
   },
 };
 
@@ -9915,6 +9938,7 @@ app.post('/admin/email/reactivacion', { preHandler: requireAdmin }, async (req: 
     if (typeof para !== 'string' || !para.includes('@')) return reply.status(400).send({ error: 'Falta "para"' });
     const { rows } = await db.query('SELECT display_name FROM users WHERE email = $1', [para]);
     const cual: Variante = campana === CAMPANA_HALLOWEEN ? 'halloween'
+      : campana === CAMPANA_RETO ? 'reto'
       : campana === CAMPANA_DOBLE ? 'doble'
       : (variante === 'poco' ? 'poco' : 'nada');
     const { data, error } = await enviarReactivacion(

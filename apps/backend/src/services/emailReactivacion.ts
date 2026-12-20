@@ -41,10 +41,19 @@ export const ASUNTO_DOBLE = 'Tu primera carrera cuenta doble';
 export const CAMPANA_HALLOWEEN = 'halloween-2026';
 export const ASUNTO_HALLOWEEN = '🎃 Tu barrio se va a llenar de calabazas';
 
+/** Empuje de mitad del Reto de Navidad de Invisible Training (20-dic-2026,
+ *  pedido por Iban): va SOLO a los apuntados al reto, y no persigue a nadie
+ *  —les recuerda que quedan logos, días y premio—. Tono canalla, que es el que
+ *  pidió. Las cifras van escritas en el texto a propósito: el día que se mande
+ *  otra vez hay que repasarlas en el panel, no se calculan solas. */
+export const CAMPANA_RETO = 'reto-navidad-empuje';
+export const ASUNTO_RETO = 'Hay 254 logos sueltos y nadie los vigila';
+
 /** 'nada': ninguna carrera. 'poco': alguna, pero 100 puntos o menos.
  *  'doble': ninguna carrera, y se le recuerda con el x2 por delante.
- *  'halloween': el evento, para todos. */
-export type Variante = 'nada' | 'poco' | 'doble' | 'halloween';
+ *  'halloween': el evento, para todos.
+ *  'reto': empuje de mitad del Reto de Navidad, solo a los apuntados. */
+export type Variante = 'nada' | 'poco' | 'doble' | 'halloween' | 'reto';
 
 const TEXTOS: Record<Variante, {
   preheader: string; intro: string; circuito: string; misiones: string; boton: string;
@@ -110,6 +119,26 @@ const TEXTOS: Record<Variante, {
       '23 de octubre — 1 de noviembre.',
       'Actualiza la app o no las verás.',
       'Tu barrio no se va a defender solo. 🎃',
+    ],
+  },
+  reto: {
+    preheader: 'Quedan 18 días y 254 logos sueltos por Sant Cugat.',
+    intro: 'ahí fuera quedan 254 logos de Invisible Training sin dueño. Y tú tienes 18 días para quitárselos a los demás.',
+    circuito: '18 de esos logos llevan aro dorado y valen el doble. Y el tercer puesto va por 15 puntos: dos salidas decentes y estás en el podio.',
+    misiones: '// LO QUE HAY EN JUEGO',
+    boton: 'Voy a por ellos',
+    bloque: '254 logos sueltos<br>18 días',
+    hero: 'https://ibanto.github.io/corrr/email/reto-navidad.jpg',
+    asunto: ASUNTO_RETO,
+    lista: [
+      '1.º Masaje deportivo — 55 min',
+      '2.º Masaje — 30 min',
+      '3.º Presoterapia — 45 min',
+    ],
+    cierre: [
+      'Hasta el 7 de enero, 23:59.',
+      'Entre el turrón, los cuñados y la manta, salir a correr es casi un acto de rebeldía.',
+      'Y los logos no se cazan solos.',
     ],
   },
 };
