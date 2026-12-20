@@ -4703,6 +4703,37 @@ app.post('/runs', {
   try {
     await client.query('BEGIN');
 
+    // La misma carrera de la app, otra vez (19-dic-2026). Si el envío de PARAR
+    // llega al servidor pero la respuesta no vuelve (sin cobertura, app
+    // cerrada, una vuelta grande que tarda), el móvil guarda la copia y la
+    // REENVÍA al abrirse, y el servidor la guardaba de nuevo: km, racha y
+    // puntos dos veces, y los logos que habían renacido por su camino. Pasó 6
+    // veces desde el 4-nov, dos con segundos de diferencia y las otras horas
+    // después; la del 17-dic le dio 19 logos de más a un corredor del reto.
+    // Las seis tenían la MISMA hora de inicio y de fin, que la app manda desde
+    // la 1.11.6 y vienen de la copia tal cual. Solo las del reloj se miraban.
+    // El candado por corredor hace esperar al segundo envío hasta que el
+    // primero haya terminado: sin él, los dos mirarían a la vez, no verían
+    // nada y se guardarían los dos. (Clave de un número: no se cruza con los
+    // candados de dos números de las casillas.)
+    if (!isImport && startedAt !== undefined) {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`runs-app:${userId}`]);
+      const { rows: yaEsta } = await client.query(
+        `SELECT id FROM runs
+          WHERE user_id = $1 AND source = 'app'
+            AND started_at = $2::timestamptz AND ended_at = $3::timestamptz
+          LIMIT 1`,
+        [userId, new Date(runStartMs).toISOString(), new Date(runEndMs).toISOString()],
+      );
+      if (yaEsta.length > 0) {
+        await client.query('ROLLBACK');
+        req.log.warn({ userId, runId: yaEsta[0].id }, '[runs] la misma carrera otra vez: no se guarda');
+        // Lo mismo que contesta una importación repetida: la app borra la copia
+        // y no avisa de nada (MapScreen, «duplicate»).
+        return reply.send({ duplicate: true, runId: yaEsta[0].id });
+      }
+    }
+
     // created_at es la fecha que ve el usuario en su historial: para una
     // importada, la del entreno, no la de la importación (como con Strava).
     const { rows } = await client.query(
