@@ -49,6 +49,7 @@ import TauntSelector, { getTauntFullImage } from '../components/TauntSelector';
 import VacileTarjeta from '../components/VacileTarjeta';
 import FichaCorredor from '../components/FichaCorredor';
 import LoadingScreen from '../components/LoadingScreen';
+import { useModalQueSale } from '../utils/modalQueSale';
 import {
   Vista, cajaDelServidor, claveDeCaja, leerTerritorio, guardarTerritorio, leerUltimaVista, guardarUltimaVista,
 } from '../map/territoryCache';
@@ -345,6 +346,12 @@ const ESPERA_VIGILANTE_AL_RETOMAR_MS = 3000;
  *  tapar el aviso de que no se está registrando. Con el GPS frío lo normal es
  *  engancharlo en menos de un minuto; más que eso ya no es esperar. */
 const TOPE_BUSCANDO_GPS_S = 90;
+
+/** Ver `arrancando`: lo más que un arranque de carrera se da por «en vuelo».
+ *  Lo normal son milisegundos, o 1,5 s en iPhone; con el diálogo del sistema
+ *  delante puede ser más, pero entonces el botón de empezar está tapado. Pasado
+ *  este tope el botón vuelve a responder, por si el arranque se quedó colgado. */
+const TOPE_ARRANQUE_MS = 15000;
 
 /** Ver arrancarTareaDeFondo: cuánto se espera antes del segundo intento. */
 const REINTENTO_TAREA_DE_FONDO_MS = 1500;
@@ -1098,6 +1105,35 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
    *  km, frase) y el mapa, para ver por dónde vas. En el mapa, el botón de
    *  empezar se convierte en los controles de la carrera. */
   const [showRunMap, setShowRunMap] = useState(false);
+  /** Arranque de carrera EN VUELO: desde que se pulsa INICIAR (o «Aceptar y
+   *  continuar» en el aviso de permiso) hasta que la carrera está en marcha.
+   *
+   *  En iPhone con la ubicación en «Mientras se usa», la primera carrera tras
+   *  abrir la app tarda 1,5 s en arrancar (lo que espera expo-location a ver si
+   *  iOS saca su diálogo de «Permitir siempre»). En ese rato el mapa seguía
+   *  enseñando INICIAR CARRERA como si no se hubiera pulsado nada, se podía
+   *  volver a pulsar (cae justo debajo de «Aceptar y continuar») y podía
+   *  colarse un cartel de robo: las dos cosas dejaban la carrera en marcha SIN
+   *  pantalla de carrera y sin PARAR (24-dic-2026). Mientras dura: el botón
+   *  dice EMPEZANDO…, no admite otro toque y los carteles esperan.
+   *
+   *  La referencia guarda la HORA y caduca sola (TOPE_ARRANQUE_MS): pase lo
+   *  que pase en el arranque, el botón de empezar no se queda muerto. */
+  const [arranqueDesde, setArranqueDesde] = useState(0);
+  const arrancando = arranqueDesde > 0;
+  const arranqueDesdeRef = useRef(0);
+  const marcarArrancando = (si: boolean) => {
+    const desde = si ? Date.now() : 0;
+    arranqueDesdeRef.current = desde;
+    setArranqueDesde(desde);
+  };
+  const hayArranqueEnVuelo = () =>
+    arranqueDesdeRef.current > 0 && Date.now() - arranqueDesdeRef.current < TOPE_ARRANQUE_MS;
+  useEffect(() => {
+    if (!arranqueDesde) return;
+    const t = setTimeout(() => setArranqueDesde(0), TOPE_ARRANQUE_MS);
+    return () => clearTimeout(t);
+  }, [arranqueDesde]);
   /** Si ya hemos avisado de que no hay señal, para vibrar solo en los cambios
    *  y no cada vez que el vigilante comprueba. */
   const gpsWarnedRef = useRef(false);
@@ -1871,11 +1907,21 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
   // otro modal en pantalla y damos un respiro antes de presentar.
   const [tauntReady, setTauntReady] = useState(false);
   useEffect(() => {
-    const blocked = mapLoading || savingRun || !!runSummary?.visible || popup.visible || showTaunts;
+    // Tampoco mientras se arranca una carrera ni con un aviso de permiso a la
+    // vista (24-dic-2026): el cartel que salía en ese hueco se ponía DELANTE
+    // de la pantalla de carrera, iOS ya no la presentaba y, al cerrar el
+    // cartel, quedaba el mapa con la carrera en marcha y sin botón de PARAR.
+    // Y en iPhone, tampoco con la pantalla de carrera puesta: encima de ella
+    // iOS no presenta nada, así que el cartel se perdía sin verse y atascaba
+    // la cola. Espera a que se mire el mapa o a que acabe la carrera.
+    const blocked = mapLoading || savingRun || !!runSummary?.visible || popup.visible || showTaunts
+      || arrancando || bgDisclosureVisible || fgDisclosureVisible
+      || (Platform.OS === 'ios' && isRunning && !showRunMap);
     if (!currentTaunt || blocked) { setTauntReady(false); return; }
     const t = setTimeout(() => setTauntReady(true), 350);
     return () => clearTimeout(t);
-  }, [currentTaunt, mapLoading, savingRun, runSummary?.visible, popup.visible, showTaunts]);
+  }, [currentTaunt, mapLoading, savingRun, runSummary?.visible, popup.visible, showTaunts,
+    arrancando, bgDisclosureVisible, fgDisclosureVisible, isRunning, showRunMap]);
 
   // Lo mismo para el final de la carrera. El resumen se montaba en el instante
   // en que se cerraba la cartela de "zona conquistada", y en iOS un modal que
@@ -1894,6 +1940,19 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     const t = setTimeout(() => setSummaryReady(true), 350);
     return () => clearTimeout(t);
   }, [runSummary?.visible, savingRun, popup.visible]);
+
+  // La pantalla de carrera y los dos avisos de permiso TIENEN que salir: si
+  // iOS no llega a presentarlos (había otro modal delante), se vuelven a
+  // presentar solos (ver utils/modalQueSale). Mientras se sabe que hay otro
+  // modal a la vista no se gasta ningún intento: se espera a que se cierre.
+  const otroModalALaVista = (!!currentTaunt && tauntReady) || (popup.visible && popupReady)
+    || showTaunts || !!elegirLadrones || savingRun || (!!runSummary?.visible && summaryReady);
+  const pantallaCarrera = useModalQueSale(
+    isRunning && !showRunMap,
+    otroModalALaVista || bgDisclosureVisible || fgDisclosureVisible,
+  );
+  const avisoPermisoFondo = useModalQueSale(bgDisclosureVisible, otroModalALaVista || mapLoading);
+  const avisoPermisoUbicacion = useModalQueSale(fgDisclosureVisible, otroModalALaVista || mapLoading);
 
   /** Pasar del aviso "te han robado" al selector de mensajes.
    *
@@ -2242,8 +2301,17 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
   };
 
   const startRun = async () => {
-    const granted = await ensureForegroundPermission();
+    // Un solo arranque a la vez (ver `arrancando`).
+    if (isRunningRef.current || hayArranqueEnVuelo()) return;
+    marcarArrancando(true);
+    let granted = false;
+    try {
+      granted = await ensureForegroundPermission();
+    } catch (err) {
+      console.warn('[startRun] no se pudo comprobar el permiso de ubicación:', err);
+    }
     if (!granted) {
+      marcarArrancando(false);
       Alert.alert('Permiso necesario', 'CORRR necesita tu ubicación para registrar la carrera.');
       return;
     }
@@ -2253,7 +2321,18 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     // Si el permiso de background ya está concedido de una sesión anterior,
     // saltamos el aviso destacado y arrancamos directo. Solo lo mostramos
     // cuando vamos a invocar de verdad el diálogo del sistema.
-    const { status: existingBgStatus } = await Location.getBackgroundPermissionsAsync();
+    let existingBgStatus: string | null = null;
+    try {
+      ({ status: existingBgStatus } = await Location.getBackgroundPermissionsAsync());
+    } catch (err) {
+      // Si no se puede saber, se pregunta: el aviso de abajo lleva al mismo sitio.
+      console.warn('[startRun] no se pudo leer el permiso de segundo plano:', err);
+    }
+    // Aquí acaba este tramo: lo que siga (doStartRun, o el aviso y luego
+    // doStartRun) vuelve a marcarlo. Con el aviso a la vista el botón de
+    // empezar queda tapado, y si el aviso no llegara a salir tiene que seguir
+    // respondiendo.
+    marcarArrancando(false);
     if (existingBgStatus === 'granted') {
       doStartRun();
       return;
@@ -2290,6 +2369,11 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     //
     // Ahora se intentan, se registra el fallo si lo hay, y la carrera arranca
     // igual. Nunca al revés.
+    //
+    // Y de uno en uno: un segundo toque (en INICIAR o en «Aceptar y continuar»)
+    // mientras este espera montaba otra carrera encima.
+    if (isRunningRef.current || hayArranqueEnVuelo()) return;
+    marcarArrancando(true);
     try {
       await Location.requestBackgroundPermissionsAsync();
     } catch (err) {
@@ -2303,6 +2387,9 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     }
 
     setIsRunning(true);
+    // El botón de empezar desaparece en este mismo pintado; la marca de la
+    // referencia se suelta más abajo, cuando la carrera ya cuenta como empezada.
+    setArranqueDesde(0);
     // Los logos se vuelven a pedir con el primer punto (pedirObjetosEnCarrera).
     pilladosEnCarrera.clear();
     objetosCarreraRef.current = null;
@@ -2360,6 +2447,7 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
     // quedaba sin nadie que lo procesara. Y la carrera cuenta como empezada ya,
     // para que STOP responda aunque el GPS tarde en dar la primera posición.
     isRunningRef.current = true;
+    arranqueDesdeRef.current = 0;
     // Mientras se corre, el detector de Android se calla: si no, saltaría el
     // aviso "¿has salido a correr?" justo después de pulsar EMPEZAR.
     marcarCarreraEnMarcha(true);
@@ -3898,7 +3986,10 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
           de pausa/stop. Ahora todo cabe holgado y los controles van dentro
           del propio modal. */}
       <Modal
+        // Si iOS no llega a presentarla, se vuelve a montar sola (pantallaCarrera).
+        key={`carrera-${pantallaCarrera.clave}`}
         visible={isRunning && !showRunMap}
+        onShow={pantallaCarrera.onShow}
         transparent={false}
         animationType="fade"
         statusBarTranslucent
@@ -4037,16 +4128,29 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
         )}
 
         {!isRunning && (
-          <TouchableOpacity style={styles.startBtn} onPress={startRun}>
-            <Ionicons name="play" size={18} color="#fff" />
-            <Text style={styles.startBtnText}>INICIAR CARRERA</Text>
+          <TouchableOpacity
+            style={[styles.startBtn, arrancando && styles.startBtnArrancando]}
+            onPress={startRun}
+            disabled={arrancando}
+            accessibilityState={{ disabled: arrancando, busy: arrancando }}
+          >
+            {arrancando
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Ionicons name="play" size={18} color="#fff" />}
+            <Text style={styles.startBtnText}>{arrancando ? 'EMPEZANDO…' : 'INICIAR CARRERA'}</Text>
           </TouchableOpacity>
         )}
 
-        {/* Corriendo y mirando el mapa: donde estaba INICIAR van los mandos de
-            la carrera. Parar es el botón grande; al lado, pausar y volver a
-            los datos. */}
-        {isRunning && showRunMap && (
+        {/* Corriendo: donde estaba INICIAR van los mandos de la carrera. Parar
+            es el botón grande; al lado, pausar y volver a los datos.
+
+            Se pintan SIEMPRE que hay carrera, no solo mirando el mapa
+            (24-dic-2026). Con la pantalla de carrera puesta quedan tapados y
+            no cambia nada; pero si esa pantalla no llega a salir (en iPhone
+            puede pasar, ver utils/modalQueSale), esto es lo único que hay
+            debajo: antes no se pintaba nada y el corredor se quedaba con el
+            cronómetro en marcha y SIN ningún botón, ni para parar. */}
+        {isRunning && (
           <View style={styles.runMapControls}>
             <TouchableOpacity
               style={styles.runMapSideBtn}
@@ -4062,7 +4166,9 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.runMapSideBtn}
-              onPress={() => setShowRunMap(false)}
+              // Si ya «debería» estar a la vista y se ha podido pulsar esto,
+              // es que no lo está: se vuelve a presentar.
+              onPress={() => (showRunMap ? setShowRunMap(false) : pantallaCarrera.reintentar())}
               activeOpacity={0.85}
               accessibilityLabel="Ver los datos de la carrera"
             >
@@ -4077,6 +4183,8 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
           montar el mapa sin divulgación previa. Reutiliza los estilos del
           modal de background. */}
       <Modal
+        key={`permiso-ubicacion-${avisoPermisoUbicacion.clave}`}
+        onShow={avisoPermisoUbicacion.onShow}
         visible={fgDisclosureVisible}
         transparent
         animationType="fade"
@@ -4145,6 +4253,8 @@ export default function MapScreen({ user, onNavigateToShop }: Props) {
           nativo de Android. Si pulsa "Ahora no", se cancela el inicio de la
           carrera. */}
       <Modal
+        key={`permiso-fondo-${avisoPermisoFondo.clave}`}
+        onShow={avisoPermisoFondo.onShow}
         visible={bgDisclosureVisible}
         transparent
         animationType="fade"
@@ -4569,6 +4679,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: spacing.sm,
     shadowColor: colors.orange, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.5, shadowRadius: 16,
   },
+  // Mientras arranca la carrera: mismo botón, apagado, para que se vea que el
+  // toque ha entrado y no invite a pulsar otra vez.
+  startBtnArrancando: { opacity: 0.7 },
   startBtnText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 1 },
   runControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xl },
   runControlBtn: {

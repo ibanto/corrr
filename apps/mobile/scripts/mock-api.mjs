@@ -15,6 +15,11 @@
  *   SIN_ACTIVOS=1 MODO=campana node scripts/mock-api.mjs # solo los terminados: la pestaña Activos enseña el anuncio
  *   MODO=textos node scripts/mock-api.mjs # además de Tótems y Aura, dos pestañas de vaciles de TEXTO
  *   HALLOWEEN=1 node scripts/mock-api.mjs # la pestaña HALLOWEEN encendida desde el panel (con MODO=vacio sale siempre)
+ *   RETENER_AVISOS=1 node scripts/mock-api.mjs # los avisos sin leer NO se contestan hasta pedir `curl localhost:8787/__soltar`
+ *                                          # (solo los robos: un cartel y la franja). Sirve para que el cartel de «te han
+ *                                          # robado» llegue en el momento que se quiera probar: p. ej. justo después de
+ *                                          # «Aceptar y continuar» al iniciar una carrera (24-dic-2026, el caso de una
+ *                                          # corredora que se quedó sin botón de PARAR).
  *
  * Cómo se usa, paso a paso, en el §3 del CLAUDE.md ("Probar la app contra
  * datos de mentira"). Al terminar imprime las rutas que la app pidió y este
@@ -340,9 +345,31 @@ DINAMICAS.unshift([/^GET \/vaciles\/imagen\/\d+(-v)?\.(png|jpg)$/, (clave) => {
 }]);
 
 const vistas = new Set(); const perdidas = new Set();
+// RETENER_AVISOS=1: las peticiones de avisos sin leer se quedan esperando y se
+// contestan todas a la vez al pedir GET /__soltar. La app no les pone tope de
+// tiempo (iOS las corta él a los 60 s), y como las repite cada 45 s siempre
+// hay alguna esperando.
+const RETENER_AVISOS = process.env.RETENER_AVISOS === '1';
+const avisosRetenidos = [];
 createServer((req, res) => {
   const [ruta] = req.url.split('?');
   const clave = `${req.method} ${ruta}`;
+  if (RETENER_AVISOS && clave === 'GET /__soltar') {
+    const esperando = avisosRetenidos.splice(0);
+    for (const soltar of esperando) { try { soltar(); } catch {} }
+    console.log(`  · avisos soltados (${esperando.length} peticiones esperando)`);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.writeHead(200); return res.end(JSON.stringify({ soltadas: esperando.length }));
+  }
+  if (RETENER_AVISOS && clave === 'GET /taunts/unread') {
+    console.log('  · GET /taunts/unread (retenida hasta /__soltar)');
+    avisosRetenidos.push(() => {
+      const todos = RUTAS[clave]().taunts;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.writeHead(200); res.end(JSON.stringify({ taunts: todos.filter(t => t.mode === 'robo_notif') }));
+    });
+    return;
+  }
   vistas.add(clave);
   let fn = RUTAS[clave];
   if (!fn) fn = (DINAMICAS.find(([re]) => re.test(clave)) || [])[1];
