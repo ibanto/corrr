@@ -5337,12 +5337,12 @@ app.post('/runs', {
           y0: Math.max(cajaEntera.y0, o.y - RADIO_RENACER_LOGO), y1: Math.min(cajaEntera.y1, o.y + RADIO_RENACER_LOGO),
         };
         nuevas = await sembrar(client as any, {
-          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cerca, dentro,
+          cuantos: 1, tipo: o.tipo, puntos: o.puntos, heredaDoble: o.doble, desde, hasta, caja: cerca, dentro,
         }).catch(() => [] as { x: number; y: number }[]);
       }
       if (nuevas.length === 0) {
         nuevas = await sembrar(client as any, {
-          cuantos: 1, tipo: o.tipo, puntos: o.puntos, desde, hasta, caja: cajaEntera, dentro,
+          cuantos: 1, tipo: o.tipo, puntos: o.puntos, heredaDoble: o.doble, desde, hasta, caja: cajaEntera, dentro,
         }).catch(() => [] as { x: number; y: number }[]);
       }
       // Y la calabaza que nace trae sus fantasmas, con premios nuevos.

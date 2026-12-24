@@ -32,6 +32,8 @@ const SEPARACION_CELDAS = 30;
 const RADIO_LOGO = 2;
 
 export type Objeto = { id: number; x: number; y: number; puntos: number; tipo: string;
+  /** Logo doble (dorado). Sus `puntos` ya vienen doblados. */
+  doble: boolean;
   /** Fin del evento al que pertenece; lo hereda el que nace en su lugar. */
   hasta: string | null };
 
@@ -68,6 +70,10 @@ export async function sembrar(
      *  marcado como `doble`. Se eligen al azar entre los que caben; con un
      *  porcentaje mayor que cero sale como mínimo uno si caben dos o más. */
     dobles?: number;
+    /** Para el que nace en lugar de un doble: lleva la marca, y `puntos` son
+     *  ya los suyos, así que NO se vuelven a doblar. Hasta el 24-dic-2026 se
+     *  perdía la marca: valía 2, pero la app lo pintaba como uno normal. */
+    heredaDoble?: boolean;
     /** Si se da, solo valen las celdas para las que diga que sí: la línea del
      *  término municipal de un reto (5-dic-2026). La caja es el RECTÁNGULO de
      *  OpenStreetMap, y el de Sant Cugat metía Rubí, Cerdanyola y Collserola. */
@@ -142,14 +148,15 @@ export async function sembrar(
     [indices[i], indices[j]] = [indices[j], indices[i]];
   }
   const sonDobles = new Set(indices.slice(0, cuantosDobles));
-  const conMarca = nuevas.map((n, i) => ({ ...n, doble: sonDobles.has(i) }));
+  const heredaDoble = opciones.heredaDoble === true;
+  const conMarca = nuevas.map((n, i) => ({ ...n, doble: heredaDoble || sonDobles.has(i) }));
 
   await db.query(
     `INSERT INTO objetos (tipo, cell_x, cell_y, puntos, doble, desde, hasta)
-     SELECT $1, x, y, CASE WHEN d THEN $2::int * 2 ELSE $2::int END, d, $3, $4
+     SELECT $1, x, y, CASE WHEN d AND NOT $8::bool THEN $2::int * 2 ELSE $2::int END, d, $3, $4
        FROM unnest($5::int[], $6::int[], $7::bool[]) AS t(x, y, d)`,
     [tipo, puntos, desde.toISOString(), hasta.toISOString(),
-     conMarca.map(n => n.x), conMarca.map(n => n.y), conMarca.map(n => n.doble)],
+     conMarca.map(n => n.x), conMarca.map(n => n.y), conMarca.map(n => n.doble), heredaDoble],
   );
   return conMarca;
 }
@@ -205,7 +212,7 @@ export async function recoger(
           SELECT 1 FROM unnest($2::int[], $3::int[], $5::boolean[]) AS t(x, y, solo_suma)
            WHERE t.x = o.cell_x AND t.y = o.cell_y
              AND (NOT t.solo_suma OR o.tipo = 'calabaza'))
-      RETURNING o.id, o.cell_x, o.cell_y, o.puntos, o.tipo, o.hasta`,
+      RETURNING o.id, o.cell_x, o.cell_y, o.puntos, o.tipo, o.doble, o.hasta`,
     [userId, celdas.map(c => c.x), celdas.map(c => c.y), cuando.toISOString(), soloSiSuma, conHalloween],
   );
   // Los logos de las campañas se cogen pasando CERCA, no solo pisando su
@@ -249,14 +256,14 @@ export async function recoger(
         ({ rows: logos } = await client.query(
           `UPDATE objetos SET tomado_por = $1, tomado_at = $3
             WHERE id = ANY($2::int[]) AND tomado_por IS NULL
-            RETURNING id, cell_x, cell_y, puntos, tipo, hasta`,
+            RETURNING id, cell_x, cell_y, puntos, tipo, doble, hasta`,
           [userId, cogidos, cuando.toISOString()],
         ));
       }
     }
   }
   return [...rows, ...logos].map((r: any) => ({
-    id: r.id, x: r.cell_x, y: r.cell_y, puntos: r.puntos, tipo: r.tipo,
+    id: r.id, x: r.cell_x, y: r.cell_y, puntos: r.puntos, tipo: r.tipo, doble: r.doble,
     hasta: r.hasta ? new Date(r.hasta).toISOString() : null,
   }));
 }

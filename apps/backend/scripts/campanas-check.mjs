@@ -98,7 +98,7 @@ await db.exec(`
   CREATE TABLE objetos (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL DEFAULT 'calabaza', cell_x INTEGER NOT NULL,
     cell_y INTEGER NOT NULL, puntos INTEGER NOT NULL DEFAULT 200, desde TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     hasta TIMESTAMPTZ, tomado_por UUID REFERENCES users(id) ON DELETE SET NULL, tomado_at TIMESTAMPTZ,
-    creado_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+    creado_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), doble BOOLEAN NOT NULL DEFAULT FALSE);
   CREATE TABLE grupos_corredores (grupo TEXT NOT NULL, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     metido_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (grupo, user_id));
 `);
@@ -389,6 +389,87 @@ comprueba('al sacarla del grupo deja de verlo', !(await veGrupal(karol)));
   }
   comprueba('renacer junto al borde: siempre dentro de la línea', todosDentro && nacidos > 0, `${nacidos} nacidos`);
   await db2.close();
+}
+
+// ── El logo dorado que reaparece sigue siendo dorado (24-dic-2026) ──
+// Al cogerlo nacía otro con sus 2 puntos pero sin la marca `doble`, y la app
+// lo pintaba como uno normal. Aquí corre el bucle de POST /runs TAL CUAL está
+// compilado, con la recogida y la siembra de verdad.
+{
+  const { sembrar, sembrarFantasmas } = await import(join(raiz, 'dist/services/objetos.js'));
+  const iniB = dist.indexOf('for (const o of objetos) {\n');
+  const bucle = dist.slice(iniB, dist.indexOf('\n        }\n', iniB) + 10);
+  if (iniB < 0 || !bucle.includes('sembrar(client')) throw new Error('No encuentro el bucle que hace reaparecer los objetos');
+  const constante = (n) => { const i = dist.indexOf(`const ${n} =`); return dist.slice(i, dist.indexOf(';\n', i) + 2); };
+  const db3 = new PGlite();
+  await db3.exec(`
+    CREATE TABLE calles (cell_x INTEGER, cell_y INTEGER);
+    CREATE TABLE cells (cell_x INTEGER, cell_y INTEGER);
+    CREATE TABLE campanas (tipo TEXT PRIMARY KEY, modo TEXT);
+    CREATE TABLE campana_apuntados (tipo TEXT, user_id UUID);
+    CREATE TABLE objetos (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL, cell_x INTEGER NOT NULL, cell_y INTEGER NOT NULL,
+      puntos INTEGER NOT NULL DEFAULT 1, doble BOOLEAN NOT NULL DEFAULT FALSE, desde TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      hasta TIMESTAMPTZ, tomado_por UUID, tomado_at TIMESTAMPTZ);
+    INSERT INTO campanas VALUES ('reto', 'si');
+    INSERT INTO campana_apuntados VALUES ('reto', '${iban}');`);
+  const reaparecer = new Function('client', 'objetos', 'sembrar', 'sembrarFantasmas', 'campanaDe', 'cellToCoord', 'coordToCell',
+    ['ESPERA_REAPARICION_MS', 'ESPERA_REAPARICION_LOGO_MS', 'RADIO_RENACER_LOGO', 'DE_HALLOWEEN', 'PREMIOS_FANTASMA'].map(constante).join('')
+    + ['objetoHasta', 'esLogoFijo', 'cajasDeCampana', 'dentroDePoligono', 'filtroDeZona', 'zonaDeCampana'].map(sacar).join('\n')
+    + sacarAsync('renacerLogoFijo') + `; return (async () => { ${bucle} })();`);
+  const mañana = new Date(Date.now() + 864e5).toISOString(), ayer = new Date(Date.now() - 864e5).toISOString();
+  // Pone un objeto en (1000, 1000) con sus calles alrededor, lo coge Iban y
+  // devuelve lo que ha nacido en su lugar. `lejos`: solo hay calles fuera de
+  // los 500 m, así que nace por la segunda siembra, la de toda la zona.
+  const cogeYNace = async ({ tipo, puntos, doble, lejos }) => {
+    await db3.exec('DELETE FROM objetos; DELETE FROM calles');
+    const d = lejos ? 200 : 40;
+    await db3.query('INSERT INTO calles SELECT 1000 + a * $1::int + c, 1000 + b * $1::int FROM generate_series(-1, 1) a, generate_series(-1, 1) b, generate_series(0, 20) c WHERE a <> 0 OR b <> 0', [d]);
+    await db3.query('INSERT INTO objetos (tipo, cell_x, cell_y, puntos, doble, desde, hasta) VALUES ($1, 1000, 1000, $2, $3, $4, $5)',
+      [tipo, puntos, doble, ayer, mañana]);
+    const cogidos = await recoger(db3, iban, [{ x: 1000, y: 1000 }], new Date(), [], true);
+    await reaparecer(db3, cogidos, sembrar, sembrarFantasmas, async () => null, () => ({}), coordToCell);
+    const { rows } = await db3.query(`SELECT * FROM objetos WHERE tomado_por IS NULL ORDER BY id`);
+    return { cogidos, nacido: rows.filter(o => o.tipo === tipo), fantasmas: rows.filter(o => o.tipo === 'fantasma') };
+  };
+  const es = (n, puntos, doble) => n.length === 1 && n[0].puntos === puntos && n[0].doble === doble;
+  const cuenta = (n) => n.map(o => `${o.puntos} punto(s), ${o.doble ? 'dorado' : 'normal'}`).join(' | ') || 'nada';
+
+  let n = await cogeYNace({ tipo: 'reto', puntos: 2, doble: true });
+  comprueba('dorado cogido: nace otro cerca, dorado y de 2 puntos (ni 1 ni 4)', es(n.nacido, 2, true), cuenta(n.nacido));
+  comprueba('y al corredor le cuenta 2', n.cogidos.length === 1 && n.cogidos[0].puntos === 2);
+  n = await cogeYNace({ tipo: 'reto', puntos: 2, doble: true, lejos: true });
+  comprueba('dorado cogido sin sitio cerca: nace en el resto de la zona, dorado y de 2 puntos', es(n.nacido, 2, true), cuenta(n.nacido));
+  n = await cogeYNace({ tipo: 'reto', puntos: 1, doble: false });
+  comprueba('normal cogido: nace otro normal de 1 punto', es(n.nacido, 1, false), cuenta(n.nacido));
+  n = await cogeYNace({ tipo: 'reto', puntos: 1, doble: false, lejos: true });
+  comprueba('normal cogido sin sitio cerca: normal de 1 punto', es(n.nacido, 1, false), cuenta(n.nacido));
+  n = await cogeYNace({ tipo: 'calabaza', puntos: 200, doble: false });
+  comprueba('calabaza cogida: nace otra de 200, sin marca y con sus fantasmas',
+    es(n.nacido, 200, false) && n.fantasmas.length > 0 && n.fantasmas.every(f => !f.doble), `${cuenta(n.nacido)}, ${n.fantasmas.length} fantasmas`);
+
+  // El mismo dorado cogido seis veces seguidas: siempre dorado y siempre 2.
+  await db3.exec('DELETE FROM objetos; DELETE FROM calles');
+  await db3.exec('INSERT INTO calles SELECT x, y FROM generate_series(900, 1100, 10) x, generate_series(900, 1100, 10) y');
+  await db3.query(`INSERT INTO objetos (tipo, cell_x, cell_y, puntos, doble, desde, hasta) VALUES ('reto', 1000, 1000, 2, TRUE, $1, $2)`, [ayer, mañana]);
+  const vistos = [];
+  for (let i = 0; i < 6; i++) {
+    await db3.exec(`UPDATE objetos SET desde = NOW() - INTERVAL '1 hour' WHERE tomado_por IS NULL`);
+    const { rows: [libre] } = await db3.query('SELECT * FROM objetos WHERE tomado_por IS NULL');
+    if (!libre) break;
+    vistos.push(`${libre.puntos}${libre.doble ? 'D' : ''}`);
+    await reaparecer(db3, await recoger(db3, iban, [{ x: libre.cell_x, y: libre.cell_y }], new Date(), [], false),
+      sembrar, sembrarFantasmas, async () => null, () => ({}), coordToCell);
+  }
+  comprueba('cogido seis veces seguidas: siempre dorado y de 2 puntos', vistos.join() === '2D,2D,2D,2D,2D,2D', vistos.join(' → '));
+
+  // Y la siembra del panel, que es la que dobla: igual que antes.
+  await db3.exec('DELETE FROM objetos; DELETE FROM calles');
+  await db3.exec('INSERT INTO calles SELECT x, y FROM generate_series(0, 2000, 40) x, generate_series(0, 2000, 40) y');
+  const tanda = await sembrar(db3, { cuantos: 50, tipo: 'reto', puntos: 1, desde: new Date(), hasta: new Date(mañana), dobles: 10 });
+  const { rows: porTipo } = await db3.query('SELECT puntos, doble, COUNT(*)::int n FROM objetos GROUP BY 1, 2 ORDER BY 1');
+  comprueba('siembra con el 10 % de dobles: 45 normales de 1 y 5 dorados de 2, como antes',
+    tanda.length === 50 && JSON.stringify(porTipo) === '[{"puntos":1,"doble":false,"n":45},{"puntos":2,"doble":true,"n":5}]', JSON.stringify(porTipo));
+  await db3.close();
 }
 
 console.log(fallos ? `\n${fallos} fallo(s) en las campañas.` : '\nCampañas en orden.');
